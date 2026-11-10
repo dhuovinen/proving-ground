@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Algorithm 54 · Hill climbing lab</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css"><script defer src="/cube-geometry.js"></script><script defer src="/app.js"></script><script defer src="/dashboard.js"></script><script defer src="/admin.js"></script><script defer src="/model.js"></script><script defer src="/climb.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">A<span>54</span><span class="brand-title">Algorithm 54<small>Hill climbing lab</small></span></a>
+  <nav aria-label="Sections"><button class="tab active" data-panel="overview" aria-selected="true">Overview</button><button class="tab" data-panel="benchmark" aria-selected="false">Benchmark</button><button class="tab" data-panel="race" aria-selected="false">Head-to-head</button><button class="tab" data-panel="generations" aria-selected="false">Generations</button><button class="tab" data-panel="lab" aria-selected="false">Cube lab</button></nav>
+  <div class="top-right"><label class="limit-toggle" title="The time each solver gets per problem in benchmarks, head-to-head runs and generated prompts. Results at 5 s and 30 s are kept apart."><input id="limit-5" type="checkbox" checked> <span>Max solve time is 5 sec <small>(uncheck for 30 sec max)</small></span></label><span id="service-status" class="status">Checking move service…</span><div class="seg" role="group" aria-label="Move notation"><button type="button" data-notation="cube" aria-pressed="true" title="Cube notation, AI IDs underneath">U R F</button><button type="button" data-notation="ai" aria-pressed="false" title="AI function IDs, cube notation underneath">F0–F26</button></div></div>
+  <button id="help-open" class="help-open" type="button" aria-haspopup="dialog" aria-label="Help: how this application works" title="Help">?</button>
+</header>
+<div id="job-banner" class="job-banner" role="status" aria-live="polite" hidden><span id="job-text"></span><span class="job-track"><span id="job-bar"></span></span></div>
+<main>
+  <section id="overview">
+    <div class="intro"><p class="eyebrow">The experiment</p><h1>How well can an AI model hill climb? Each loop tries to beat the best solution so far, on a problem described only in general terms.</h1><div class="ov-cubes"><figure><div class="ov-stage" role="img" aria-label="The Rubik’s cube scrambled, showing the example practice problem"><div id="ov-cube-start" class="cube"></div></div><figcaption>Scrambled</figcaption></figure><svg class="ov-arrow" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 12h56M48 3l10 9-10 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><figure><div class="ov-stage" role="img" aria-label="The Rubik’s cube solved, showing the target state"><div id="ov-cube-target" class="cube"></div></div><figcaption>Solved</figcaption></figure></div></div>
+    <div class="three">
+      <article class="card"><h3>What the AI is asked</h3><small class="muted">Example practice problem · 54 symbols</small><code id="ov-start" class="state-value"></code><small class="muted">Target state</small><code id="ov-target" class="state-value"></code><p>Using only 27 opaque functions <span class="mono">F0–F26</span>, return a sequence that turns the start into the target within <span id="ov-limit">30</span> s.</p></article>
+      <article class="card"><h3>What the AI is not told</h3><ul><li>That the states describe a Rubik’s cube</li><li>What any function does, or how they relate</li><li>How a problem was built</li><li>The 10 hidden problems that decide the score</li></ul><p class="note">Domain details are held back so that a model has to use general problem solving. The prompt says nothing either way about known methods.</p><a href="#how">How the separation works</a></article>
+      <article class="card"><h3>How a solver is scored</h3><ol><li><b>Solved</b> — out of 10 hidden problems. More wins.</li><li><b>Total moves</b> — summed across those 10. Fewer wins.</li></ol><p class="note">10 more example problems of similar difficulty are shown to the AI with the current best’s results on each. They are run every time but never score, so a solver that only memorises them gains nothing. An unsolved problem counts as 10,000 moves (the judge’s limit).</p></article>
+    </div>
+    <div id="ov-tiles" class="tiles"></div>
+    <div class="split">
+      <article class="card chart-card"><div class="card-head"><h2>Hidden-set total moves by generation</h2><span class="note">Lower is better · bar label = solved</span></div><div id="ov-chart" class="chart" role="img" aria-label="Benchmark total moves by solver version"></div><p class="note">Every version runs the same 10 hidden problems, so every bar is comparable. Dashed bars have not been benchmarked yet.</p></article>
+      <article class="card"><h2>Where the loop is</h2><ol id="ov-steps" class="loop-steps"></ol><button id="ov-next" class="primary" type="button"></button></article>
+    </div>
+    <article class="card"><div class="card-head"><h2>Leaderboard</h2><button class="linkish" type="button" data-goto="benchmark">Per-problem results</button></div><div class="table-wrap"><table><thead><tr><th>Rank</th><th>Solver</th><th>Made by</th><th class="num">Hidden solved</th><th class="num">Hidden moves</th><th class="num">Avg / problem</th><th class="num" title="Shown to the AI; does not score">Practice</th><th>Benchmark</th><th>Parent</th></tr></thead><tbody id="ov-leaderboard"></tbody></table></div></article>
+    <article id="how" class="card"><h2>How it works</h2><div class="flow4"><div><b>01 · Model</b><p>Gets the problem statement and 10 example problems. After that it also gets the current best solution with its score, and optionally a short summary of each prior attempt. It describes its approach and returns Python.</p></div><div><b>02 · Solver</b><p>Receives one state and searches using only F0–F26 through the public client.</p></div><div><b>03 · Private engine</b><p>Applies each function. Its source and spatial mapping never leave the service.</p></div><div><b>04 · Judge</b><p>Enforces the deadline and replays the answer. A new solver replaces the best only if it scores strictly better.</p></div></div><p class="note">This reviewer page and the engine files must remain outside the candidate’s accessible environment. Process separation alone does not restrict host file access. The cube view contains no solving algorithm.</p></article>
+  </section>
+
+  <section id="benchmark" hidden>
+    <div class="section-title"><div><h2>Benchmark · 10 hidden + 10 practice problems</h2><p>Compare two or three solvers on the same problems. Only the hidden 10 score; the practice 10 are shown to the AI; pick them in the column headers. The first column is the baseline and the others show their difference from it. Click a result to replay it in the Cube lab.</p></div><div class="button-row"><button id="bench-preset" type="button">Best vs latest</button><button id="bench-add" type="button">+ Add a third solver</button></div></div>
+    <div id="bench-cards" class="tiles"></div>
+    <article class="card"><div class="card-head"><h2>Moves per problem</h2><span class="note">Bar = share of the longest solution shown · ✕ unsolved counts as 10,000</span></div><div class="table-wrap"><div id="bench-grid" class="bench-grid"></div></div><p id="bench-context" class="note"></p></article>
+  </section>
+
+  <section id="race" hidden>
+    <div class="section-title"><div><h2>Head-to-head</h2><p>Make one scramble and race solvers on it. Useful for spot checks and demos. These runs never change the benchmark ranking.</p></div></div>
+    <div class="split">
+      <article class="card race-setup"><h2>1 · Scramble</h2>
+        <div class="button-row align-end"><label class="field">Random moves<input id="race-count" type="number" min="1" max="10000" step="1" value="20" inputmode="numeric"></label><button id="race-new" type="button">New scramble</button><button id="race-from-lab" type="button">Use Cube lab state</button></div>
+        <div id="race-net" class="mini-net" aria-label="Unfolded view of the scramble"></div>
+        <small class="muted" id="race-label">Solver input</small><code id="race-state" class="state-value">—</code>
+        <fieldset class="solver-list"><legend>2 · Solvers to run</legend><div class="race-filter"><input id="race-filter" type="search" placeholder="Filter, e.g. 27b989, Qwen or loop 5" aria-label="Filter solvers" autocomplete="off" spellcheck="false"><div class="button-row"><button id="race-select-shown" class="small" type="button">Select shown</button><button id="race-unselect-shown" class="small" type="button">Unselect shown</button><button id="race-only-shown" class="small" type="button" title="Select the solvers that match the filter and unselect all others">Select only shown</button></div><p id="race-filter-note" class="note"></p></div><div id="race-solvers"></div></fieldset>
+        <button id="race-run" class="primary" type="button">Run solvers</button><p id="race-status" class="note" role="status" aria-live="polite"></p>
+      </article>
+      <article class="card"><div class="card-head"><h2>3 · Results</h2><span class="note">Ranked by solved, then fewest moves</span></div><div class="table-wrap"><table><thead><tr><th>Solver</th><th>Result</th><th class="num">Moves</th><th class="bar-col"></th><th class="num">Time</th><th></th></tr></thead><tbody id="race-results"></tbody></table></div><p id="race-results-note" class="note"></p></article>
+    </div>
+    <article class="card"><div class="card-head"><h2>Saved scrambles</h2><span class="note">A scramble is a fair comparison only once every solver has run it</span></div><div class="table-wrap"><table><thead id="race-saved-head"></thead><tbody id="race-saved"></tbody></table></div></article>
+  </section>
+
+  <section id="generations" hidden>
+    <div class="section-title"><div><h2>Generations</h2><p>Hill climb automatically from a starting point and keep extending the same line, write one generation by hand, or browse every saved version.</p></div>
+      <div class="seg gen-views" role="tablist" aria-label="Generations views"><button type="button" role="tab" data-gen="climb" aria-selected="true">Hill climb</button><button type="button" role="tab" data-gen="manual" aria-selected="false">Manual draft</button><button type="button" role="tab" data-gen="versions" aria-selected="false">Versions</button></div></div>
+    <p id="admin-status" role="status" aria-live="polite"></p>
+
+    <div id="gen-climb" class="gen-view">
+      <div id="climb-status" class="card climb-status" role="status" aria-live="polite" hidden></div>
+      <article class="card" id="climb-lineage">
+        <div class="card-head"><div><h2 id="lineage-title">Climbs</h2><p id="lineage-sub" class="note"></p></div>
+          <div class="button-row"><label class="inline-field" id="climb-archived-row" hidden><input id="climb-show-archived" type="checkbox"> Show archived (<span id="climb-archived-count">0</span>)</label><label class="inline-field">Line<select id="lineage-pick" aria-label="Which line of climbs to show"></select></label><a class="button" href="/api/metrics.csv" download title="Prompt, thinking, answer and code-only sizes of every model call, from the shared store in .runtime/metrics">Metrics (CSV)</a><button id="climb-new-open" type="button" class="primary">New climb</button></div></div>
+        <div id="climb-timeline" class="climb-timeline"></div>
+        <div id="climb-charts" class="climb-charts"></div>
+        <div id="climb-bulk" class="bulk-bar" hidden><b id="climb-bulk-count"></b><button id="climb-bulk-archive" type="button">Archive</button><button id="climb-bulk-unarchive" type="button">Unarchive</button><button id="climb-bulk-move" type="button" title="Bundle into a zip file outside the app for analysis elsewhere, then remove from the app">Move…</button><button id="climb-bulk-delete" type="button" class="danger">Delete…</button><button id="climb-bulk-clear" type="button" class="small">Clear selection</button></div>
+        <div class="table-wrap"><table class="climb-table"><thead><tr><th class="sel"><input id="climb-select-all" type="checkbox" aria-label="Select every climb shown" title="Select every climb shown"></th><th>Climb</th><th>Starts from</th><th class="num">Loops</th><th>Model</th><th>Status</th><th class="num">Best</th><th class="num" title="Loops where the model used domain words such as cube. Recorded for study, never scored.">Domain words</th></tr></thead><tbody id="climb-runs"></tbody></table></div>
+        <p id="climb-dir-status" class="note" role="status" aria-live="polite"></p>
+        <p id="climb-dir" class="note"></p>
+      </article>
+
+      <form id="climb-new" class="card climb-form" hidden>
+        <div class="card-head"><h2>New climb</h2><button id="climb-new-close" type="button" class="small">Cancel</button></div>
+        <div class="form-grid">
+          <label>Starting point<select id="climb-start"></select><small id="climb-start-note" class="note"></small></label>
+          <label>Number of loops<input id="climb-loops" type="number" min="1" max="1000" step="1" value="10" required></label>
+          <label>Label (optional)<input id="climb-label" maxlength="80" placeholder="For example: qwen no summaries"></label>
+          <label>Invite creativity after this many loops without improvement (0 = never)<input id="climb-stagnation" type="number" min="0" max="1000" step="1" value="3"></label>
+        </div>
+        <fieldset class="checks"><legend>Prompt contents</legend>
+          <label class="check"><input id="climb-examples" type="checkbox" checked> The 10 example problems, with the current best’s result on each</label>
+          <label class="check"><input id="climb-attempts" type="checkbox" checked> A short summary and score of each prior attempt</label>
+          <label class="check" id="climb-inherit-row"><input id="climb-inherit" type="checkbox" checked> Carry the history of the climb this starting point came from</label></fieldset>
+        <fieldset class="checks"><legend>Time limit (fixed for the whole climb)</legend>
+          <label class="check"><input id="climb-limit-5" type="checkbox" checked> Max solve time is 5 sec (uncheck for 30 sec max)</label></fieldset>
+        <fieldset class="checks process" data-process="new"><legend>How each loop runs</legend>
+          <label class="check"><input data-p="repair" type="checkbox" checked> Quick check and repair: run new code on the first 2 example problems; if it fails, ask the model once for a minimal fix</label>
+          <label class="check"><input data-p="confirm" type="checkbox" checked> <span>Re-check close calls: benchmark an improvement again when a hidden problem was solved within <input data-p="margin" type="number" min="0.5" max="60" step="0.5" value="3" class="tiny" aria-label="Seconds from the time limit"> s of the time limit; keep it only if both runs improve</span></label>
+          <label class="check"><input data-p="edit_mode" type="checkbox"> Ask for edits to the current best instead of a whole new module (a whole module is still allowed)</label>
+          <label class="check"><input data-p="compact_history" type="checkbox"> Compact history: show improvements and the last 8 attempts in full, shorten the rest</label></fieldset>
+        <h3 class="sub">Model</h3><div id="climb-new-model" class="model-host"></div>
+        <div class="button-row"><button id="climb-start-run" type="submit" class="primary">Start climb</button><span id="climb-form-status" role="status" aria-live="polite"></span></div>
+      </form>
+
+      <article id="climb-detail" class="card" hidden>
+        <div class="card-head"><div><h2 id="climb-detail-title"></h2><p id="climb-detail-note" class="note"></p></div><div id="climb-detail-actions" class="button-row"></div></div>
+        <div id="climb-segments" class="segments"></div>
+        <p id="climb-sizes" class="note"></p>
+        <form id="climb-continue" class="continue-box">
+          <div class="continue-row"><b>Continue this climb</b><label class="inline-field">for<input id="continue-loops" type="number" min="1" max="1000" step="1" value="10" required>more loops</label><button id="continue-run" type="submit" class="primary">Continue</button><span id="continue-note" class="note"></span></div>
+          <label class="check" id="continue-change-row"><input id="continue-change" type="checkbox"> Use different model settings from here on</label>
+          <div id="continue-model" class="model-host" hidden></div>
+          <fieldset class="checks process" data-process="continue" id="continue-process"><legend>How each loop runs from here on (fixed while the climb runs)</legend>
+            <label class="check"><input data-p="repair" type="checkbox"> Quick check and repair</label>
+            <label class="check"><input data-p="confirm" type="checkbox"> <span>Re-check close calls within <input data-p="margin" type="number" min="0.5" max="60" step="0.5" value="3" class="tiny" aria-label="Seconds from the time limit"> s of the time limit</span></label>
+            <label class="check"><input data-p="edit_mode" type="checkbox"> Ask for edits to the current best</label>
+            <label class="check"><input data-p="compact_history" type="checkbox"> Compact history</label></fieldset>
+          <p id="continue-status" class="note" role="status" aria-live="polite"></p>
+        </form>
+        <div class="table-wrap"><table><thead><tr><th class="num" title="Counted from the starting point of the line">Loop</th><th>Outcome</th><th class="num">Score</th><th class="num">Best after</th><th>Approach</th><th class="num">Model time</th><th class="num" title="Tokens in the prompt and in the thinking, as counted with the model's tokenizer; lines of final code with comments, docstrings and blank lines left out">Sizes</th><th>Version</th><th></th></tr></thead><tbody id="climb-loops-table"></tbody></table></div>
+        <div id="climb-loop-view"></div>
+      </article>
+    </div>
+
+    <div id="gen-manual" class="gen-view" hidden>
+      <form id="version-form" class="admin-card draft-card">
+        <div class="card-head"><h2 id="draft-title">Next generation</h2><span id="draft-parent-label" class="note"></span></div>
+        <p class="note">One generation by hand: build the prompt, get code from a model (here or anywhere else), save it and compare it with its parent using the same rule as hill climbing.</p>
+        <ol class="steps">
+          <li class="step" id="step-prompt"><span class="dot">1</span><div><h3>Build prompt</h3><p class="note">Gives the model the problem statement and asks it to improve the parent, or to write a solver if there is none. Hidden problems appear only as totals.</p>
+            <div class="admin-fields"><label>Parent<select id="version-parent"><option value="">None · start with no code</option></select></label></div>
+            <label class="check"><input id="prompt-examples" type="checkbox" checked> Include the 10 example problems</label><label class="check"><input id="prompt-attempts" type="checkbox" checked> Include a short summary of each prior attempt in this version’s lineage</label>
+            <div class="button-row"><button id="admin-generate-prompt" type="button">Create prompt</button><button id="copy-prompt" type="button" disabled>Copy prompt</button><button id="download-prompt" type="button" disabled>Download prompt</button></div>
+            <textarea id="generation-prompt" rows="8" aria-label="Prompt used to generate this version" placeholder="Create a prompt above, or paste the prompt you used"></textarea></div></li>
+          <li class="step" id="step-model"><span class="dot">2</span><div><h3>Invoke model</h3><p class="note">Sends the step 1 prompt to any OpenAI v1 chat endpoint. Keys stay in <code>.env</code> on the server. Every request and response is logged in full.</p>
+            <div id="manual-model" class="model-host">
+              <div id="model-settings" class="model-settings">
+                <div class="admin-fields"><label>Provider<select id="llm-provider"></select></label><label>Model<span class="input-row"><input id="llm-model" maxlength="200" placeholder="For example: qwen3.5:9b" autocomplete="off"><button id="llm-list-models" type="button">List models</button></span></label></div>
+                <label id="llm-pick-box" hidden>Available models<select id="llm-pick" size="8"></select></label>
+                <div class="admin-fields"><label>Endpoint<input id="llm-base-url" spellcheck="false"></label><div class="llm-key"><span id="llm-key" class="note"></span></div></div>
+                <div class="admin-fields"><label>Thinking<select id="llm-thinking"><option value="default">Server default (sends no switch)</option><option value="on">On (ask the model to think)</option><option value="off">Off</option></select></label><label>Max tokens per call, including thinking<input id="llm-max-tokens" type="number" min="1" step="1" placeholder="Server limit"></label></div>
+                <details><summary>Request options</summary>
+                  <div class="admin-fields"><label>Temperature<input id="llm-temperature" type="number" min="0" max="2" step="0.1" placeholder="Model default"></label><label>Timeout (seconds)<input id="llm-timeout" type="number" min="5" max="3600" step="1" value="600"></label></div>
+                  <label>System message<textarea id="llm-system" rows="2"></textarea></label>
+                  <label>Extra request fields (JSON, merged into the body)<textarea id="llm-extra" rows="2" spellcheck="false">{}</textarea></label></details>
+              </div>
+            </div>
+            <div class="button-row"><button id="llm-send" type="button" class="primary">Send prompt to model</button><button id="llm-stop" type="button" hidden>Stop</button><span id="llm-status" role="status" aria-live="polite"></span></div>
+            <div id="llm-live" hidden><details id="llm-reasoning-box" hidden><summary>Thinking <span id="llm-reasoning-size" class="note"></span></summary><pre id="llm-reasoning" class="llm-out"></pre></details><pre id="llm-output" class="llm-out" aria-label="Model reply"></pre></div>
+            <details id="llm-log-box"><summary>Model call log</summary><p class="note">Saved in <code id="llm-log-dir"></code>. Each file holds the request as sent (key redacted) and the raw response. Climb loops are logged here too.</p><div class="table-wrap"><table><thead><tr><th>Started</th><th>Model</th><th>Outcome</th><th>Time</th><th>Tokens</th><th></th></tr></thead><tbody id="llm-logs"></tbody></table></div><div id="llm-log-view"></div></details>
+            <details><summary>Recorded with the version</summary><div class="admin-fields"><label>Provider<input id="generation-provider" maxlength="120" placeholder="Filled in by a model call, or type it"></label><label>Model<input id="generation-model" maxlength="120" placeholder="Exact model/version"></label></div>
+            <label>Generation settings (JSON)<textarea id="generation-settings" rows="3" spellcheck="false" aria-label="Generation settings">{}</textarea></label></details></div></li>
+          <li class="step" id="step-code"><span class="dot">3</span><div><h3>Returned code</h3>
+            <div class="code-upload"><label>Upload Python (.py)<input id="candidate-upload" type="file" accept=".py,text/x-python"></label><span class="note">Or paste the complete source below. Saving checks syntax and the solve(value) entry point.</span></div>
+            <textarea id="new-candidate-code" rows="12" spellcheck="false" aria-label="New candidate Python" placeholder="Paste the complete Python module here"></textarea></div></li>
+          <li class="step" id="step-save"><span class="dot">4</span><div><h3>Save as a new version</h3>
+            <div class="admin-fields"><label>Version title<input id="version-title" maxlength="120" placeholder="For example: Prune repeated states"></label><label>Dependencies and runtime notes<input id="version-dependencies" placeholder="Packages must already be installed in the reviewer runtime"></label><label>Approach description<textarea id="version-changes" rows="3" placeholder="Succinctly describe the approach. Later prompts show this with the results."></textarea></label><label>Hypothesis<textarea id="version-hypothesis" rows="3" placeholder="What should improve, and how will you check?"></textarea></label></div>
+            <label class="check"><input id="auto-benchmark" type="checkbox" checked> Benchmark automatically after saving</label>
+            <div class="button-row"><button id="save-version" type="submit" class="primary">Save new version</button><button id="blank-version" type="button">Clear draft</button><span id="save-version-status" role="status" aria-live="polite"></span></div></div></li>
+          <li class="step" id="step-bench"><span class="dot">5</span><div><h3>Benchmark</h3><p id="draft-bench-status" class="note">Runs the 10 hidden and 10 practice problems once the version is saved.</p></div></li>
+          <li class="step" id="step-compare"><span class="dot">6</span><div><h3>Compare</h3><p class="note">The same rule as hill climbing: it replaces its parent only if it scores strictly better.</p><p id="draft-verdict" class="note"></p><div class="button-row"><button id="draft-compare" type="button" disabled>Compare with parent</button></div></div></li>
+        </ol>
+      </form>
+    </div>
+
+    <div id="gen-versions" class="gen-view gen-layout" hidden>
+      <aside class="lineage"><div class="tile-row"><span class="eyebrow">Every saved version</span><button id="admin-refresh" type="button" class="small">Refresh</button></div><div id="version-list" class="version-list"></div></aside>
+      <div class="gen-main">
+        <article class="admin-card" id="version-detail">
+          <div class="card-head"><h3 id="selected-version-title">Select a version</h3><span id="selected-version-score" class="mono"></span></div>
+          <p id="selected-version-meta" class="note"></p>
+          <div class="button-row"><button id="climb-from-version" type="button" class="primary" disabled>Climb from this version</button><button id="edit-version" type="button" disabled>Draft by hand from it</button><button id="benchmark-version" type="button" disabled>Benchmark</button><button id="activate-version" type="button" disabled>Make active</button><a id="download-version" class="button-link" hidden>Download .py</a></div>
+          <div id="version-description"></div>
+          <details><summary>View saved Python</summary><textarea id="version-source" rows="12" readonly aria-label="Saved version Python"></textarea></details>
+          <h3 class="journal-title">Journal</h3>
+          <p class="note">Notes for you. They are never sent to a model and do not affect which solver is best.</p><form id="review-form"><label>Observation<textarea id="review-observations" rows="2" required placeholder="What did the results show? Include limitations."></textarea></label><div class="admin-fields"><label>Next steps<input id="review-next" placeholder="Next hypothesis or experiment"></label></div><button id="save-review" type="submit" disabled>Add to journal</button></form>
+          <div id="research-journal"></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="lab" hidden>
+    <div class="toolbar"><label>Load<select id="case-select"><option value="target">Solved target</option></select></label><button id="reset">Reset state</button><button id="show-target">Show target</button><span id="state-status" class="state-status" aria-live="polite">At target</span></div>
+    <div class="scramble-toolbar"><label>Random moves (N)<input id="scramble-count" type="number" min="1" max="10000" step="1" value="20" inputmode="numeric"></label><button id="scramble">Scramble</button><button id="stop-scramble" hidden>Stop scramble</button><button id="race-this">Race solvers on this</button><span id="scramble-progress" role="status" aria-live="polite">Random turns from the current state</span></div>
+    <details class="state-context"><summary>Starting and target states</summary><p>Starting state <code id="initial-state"></code></p><p>Target state <code id="goal-state"></code></p></details>
+    <div class="workspace">
+      <div class="detail-panel">
+        <div class="panel-heading"><h2>What the solver sees</h2><span id="matches">54 / 54 target positions</span></div>
+        <label class="state-label">Current abstract state<textarea id="state-input" rows="2" maxlength="54" spellcheck="false" aria-describedby="state-hint"></textarea></label>
+        <div class="input-footer"><small id="state-hint">This 54-symbol string and the function IDs are all a solver receives. Nine each of A–F.</small><button id="load-state">Load state</button></div>
+      </div>
+      <div class="detail-panel">
+        <div class="panel-heading"><h2>What you see · all six faces</h2><span>Fixed orientation</span></div>
+        <div id="net" class="net" aria-label="Unfolded cube with all 54 facelets"></div>
+        <div id="legend" class="legend" aria-label="Symbol to cube color mapping"></div>
+      </div>
+    </div>
+    <details class="cube-panel" id="cube-panel"><summary><h2>3D cube</h2><span class="note">Collapsed by default · remembers your choice</span></summary>
+      <div class="visual-panel">
+        <p id="twist-label" class="twist-label" aria-live="polite">Select a move to see its layer turn.</p>
+        <div class="stage" role="img" aria-label="Interactive three-dimensional representation of the current cube state"><div id="cube" class="cube"></div></div>
+        <div class="view-controls"><button id="front-view">Front view</button><button id="back-view">Back view</button><label>Rotate view<input id="view-angle" type="range" min="-210" max="150" value="-32" aria-label="Rotate cube view"></label></div>
+      </div>
+    </details>
+    <details class="moves-panel" id="moves-panel" open><summary><h2 class="moves-heading"><span>Apply a function</span><span class="moves-chevron" aria-hidden="true">⌄</span><span class="moves-hint">27 functions · every press runs on the private engine</span></h2></summary><div id="moves" class="moves"></div></details>
+    <div class="replay-panel">
+      <div class="replay-controls"><button id="previous">Previous</button><span id="step-count">0 / 0</span><button id="next">Next</button><button id="play">Play</button><label class="playback-speed">Speed<select id="playback-speed" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="5">5×</option><option value="6">6×</option><option value="7">7×</option><option value="8">8×</option><option value="9">9×</option><option value="10">10×</option></select></label></div>
+      <label class="replay-position">Jump to move<input id="replay-position" type="range" min="0" max="0" value="0" aria-label="Replay move position" disabled></label>
+      <div class="sequence-detail"><h2 id="sequence-title">Move sequence</h2><p id="sequence" aria-label="Complete move sequence">No moves applied.</p></div>
+      <details id="explore-trace"><summary>Every step and state</summary><div id="explore-trace-body"></div></details>
+      <details id="scramble-history" hidden><summary>How this problem was scrambled · reviewer only</summary><div id="scramble-history-body"></div></details>
+    </div>
+    <div id="message" role="status" aria-live="polite"></div>
+  </section>
+  <footer>ALGORITHM 54 <span>Frozen transformations · Independent replay · Automatic hill climbing</span></footer>
+</main>
+<dialog id="help" class="help" aria-labelledby="help-title">
+  <div class="help-frame">
+    <div class="help-head"><h2 id="help-title">How Algorithm 54 works</h2><button id="help-close" type="button" aria-label="Close help">Close</button></div>
+    <div id="help-body" class="help-body" tabindex="0">
+      <div class="help-toc" role="navigation" aria-label="Help topics"><button type="button" data-help="help-short">In short</button><button type="button" data-help="help-ai">What the AI sees</button><button type="button" data-help="help-score">Scoring</button><button type="button" data-help="help-loop">Hill climbing</button><button type="button" data-help="help-screens">Screens</button><button type="button" data-help="help-models">Models and keys</button><button type="button" data-help="help-fair">Fairness</button><button type="button" data-help="help-data">Your data</button></div>
+
+      <section id="help-short"><h3>In short</h3>
+        <p>Algorithm 54 explores how well AI models hill climb: solve a problem, then keep improving the solution over successive loops. Many problems could be tackled this way. This one also tests flexibility and creativity, because the model gets incomplete information. The problem is a Rubik’s cube, but the AI only ever sees a string of 54 letters and 27 numbered functions. If it knew the domain it would likely reach for a domain-specific method, and the aim is to exercise general problem solving.</p>
+        <p>An objective score decides every step: problems solved, then fewest total moves, checked by an independent judge. The cube pictures exist only for you.</p>
+      </section>
+
+      <section id="help-ai"><h3>What the AI sees</h3>
+        <div class="help-two">
+          <div><h4>The prompt includes</h4><ul><li>The contract: write <code>solve(value)</code>, which returns a list of function IDs</li><li>The objective: improve the current best solution, making whatever change it judges best, or write one if there is none</li><li>10 example problems, with the current best’s result on each (optional)</li><li>A short description and the score of each prior attempt, with hidden problems as totals only (optional)</li><li>The current best solution’s code and score</li><li>Any tied solution’s code and its difference from the current best</li><li>An invitation to show creativity, after several loops without improvement</li></ul></div>
+          <div><h4>The prompt never includes</h4><ul><li>That the states describe a cube</li><li>What any function does, or how they relate</li><li>How a problem was built</li><li>The states or names of the 10 hidden problems</li><li>Anything about known methods, for or against. The prompt stays silent so it can’t act as a hint.</li><li>Your journal notes</li></ul></div>
+        </div>
+      </section>
+
+      <section id="help-score"><h3>Scoring</h3>
+        <p>There are 20 fixed problems. Every benchmark runs all of them, but only the 10 hidden ones decide the ranking.</p>
+        <ol><li><b>Solved:</b> how many of the 10 hidden problems it solves. More wins.</li><li><b>Total moves:</b> the moves in its answers, added up. Fewer wins. An unsolved problem counts as 10,000 moves.</li></ol>
+        <p>Each problem has a limit of <span id="help-limit">5</span> seconds. A run over the limit counts as unsolved, and finishing early earns nothing. The <b>Max solve time is 5 sec</b> box at the top sets the limit for benchmarks, head-to-head runs and generated prompts; uncheck it for 30 seconds. Results at the two limits are stored and ranked separately, because they do not compare. A climb picks its limit when it starts and keeps it for its whole run. The 10 example problems are scored separately and shown beside the ranking, so you can spot a solver that does well only on problems it has seen.</p>
+        <p>The judge replays every answer on the private engine, so a solver’s own claims never count. Identical code shares one benchmark result.</p>
+      </section>
+
+      <section id="help-loop"><h3>Hill climbing</h3>
+        <p>On the <button class="linkish" type="button" data-goto="generations">Generations</button> screen, open <b>Hill climb</b> and choose <b>New climb</b>. Pick a starting point (no code, or any saved version), the number of loops and a model.</p>
+        <ol><li><b>Prompt.</b> The problem statement and examples, plus the current best solution and its score once there is one.</li><li><b>Model.</b> The prompt is sent to the model, and the reply’s code and approach description are kept.</li><li><b>Benchmark.</b> All 20 problems run, each in a fresh timed process.</li><li><b>Decide.</b> The first valid solver becomes the current best. After that, only a strictly better score replaces it. A tie does not, but the next prompt supplies both solutions and their difference so the model can use either.</li></ol>
+        <p><b>One continuous line.</b> Every climb starts from a starting point, and loops are counted from it. <b>Continue</b> adds loops to a finished, stopped or running climb: a climb that ran 3 loops and is continued for 10 ends at loop 13, keeping its best, its tie, its attempt history and its count of loops without improvement. You can change the model for the new loops, and each stretch is recorded with its settings. <b>Branch</b> starts a new climb from any loop’s code. It continues that line from that loop and, unless you turn it off, carries the line’s attempt history.</p>
+        <p><b>Settings are fixed while a climb runs.</b> Every stretch of loops runs on one fixed set of settings (the model and the options below), so the effect of each setting can be compared stretch against stretch. A running climb can only be given more loops with its current settings. To change anything, stop it and continue it: that starts a new stretch.</p>
+        <p><b>How each loop runs.</b> Four options, each with its own switch, recorded per loop and changeable when you continue a climb that isn’t running. <b>Quick check and repair</b> runs new code on the first 2 example problems; if it can’t load or misses the target, the model gets one call to fix it, with a short review checklist and no history. <b>Re-check close calls</b> benchmarks an improvement again when a hidden problem was solved just inside the time limit, and counts the lower score, so luck can’t set the best. <b>Edits to the best</b> asks for targeted edits instead of a whole new module. <b>Compact history</b> shortens older attempts that didn’t improve. The re-check only protects the score; the other three change how the model is asked, so compare them as their own stretch or branch. On the timeline a yellow dot marks a repaired loop, and a green or red dot a close call that was or wasn’t confirmed.</p>
+        <p><b>The timeline</b> shows one row per climb and one cell per loop, coloured by outcome. A white bar marks where a climb was continued, and a dashed elbow shows where a branch left its parent. The two charts show the best score so far as a line and every scored attempt as a dot.</p>
+        <p><b>What uses up a loop:</b> everything the model is responsible for, including a reply with no code, invalid code, or code identical to an earlier attempt. <b>What doesn’t:</b> an endpoint or service failure. Those are retried, then the climb pauses so you can fix the cause and resume.</p>
+        <p>After several loops in a row without improvement, the prompt invites the model to show creativity. You set how many. Every loop is recorded with its prompt, reply, code, benchmark and decision, and valid code also becomes a saved version.</p>
+      </section>
+
+      <section id="help-screens"><h3>Screens</h3>
+        <dl class="help-screens">
+          <dt><button class="linkish" type="button" data-goto="overview">Overview</button></dt><dd>The experiment on one page: the best and latest solvers, total moves by generation, where the loop stands with the next action, and the leaderboard.</dd>
+          <dt><button class="linkish" type="button" data-goto="benchmark">Benchmark</button></dt><dd>Two or three solvers side by side on every problem, hidden first and then examples. The first column is the baseline and the others show their difference from it. Run a benchmark here, or click a result to replay it.</dd>
+          <dt><button class="linkish" type="button" data-goto="race">Head-to-head</button></dt><dd>Make one new scramble and race solvers on it, for spot checks and demos. These runs never change the ranking. A scramble is a fair comparison only once every solver has run it.</dd>
+          <dt><button class="linkish" type="button" data-goto="generations">Generations</button></dt><dd>Three views. <b>Hill climb</b>: start climbs, continue or branch them, follow them live, and read any loop’s full record, with a timeline and score charts for each line. <b>Manual draft</b>: write one generation by hand in six steps. <b>Versions</b>: every saved solver with its code, notes, score and journal.</dd>
+          <dt><button class="linkish" type="button" data-goto="lab">Cube lab</button></dt><dd>The state as the solver sees it, beside all six faces. Scramble, apply functions, and replay any answer step by step at up to 10× speed. The 3D cube is collapsed by default and remembers your choice.</dd>
+        </dl>
+        <p>The <b>U R F / F0–F26</b> switch at the top right changes how moves are labelled. Cube notation is for you only: solvers only ever see F0–F26.</p>
+      </section>
+
+      <section id="help-models"><h3>Models and keys</h3>
+        <p>Model settings work with any endpoint that follows the OpenAI v1 chat format. Choose <b>Ollama</b> for local models, <b>OpenRouter</b> for cloud models, or <b>Other OpenAI-compatible</b> for anything else. <b>List models</b> shows everything the endpoint offers to choose from, or you can type any model ID.</p>
+        <ul><li><b>API keys</b> go in the <code>.env</code> file on the server and never reach the browser. No restart is needed after adding one. When a key is set, the endpoint is fixed to the one in <code>.env</code>, so the key can’t be sent anywhere else.</li><li><b>Thinking</b>: <i>Server default</i> sends no switch, so the server decides (oMLX leaves Qwen thinking off). <i>On</i> asks the model to reason before answering, which is slower and uses more tokens; the thinking is shown and logged. <i>Off</i> asks it to skip reasoning.</li><li><b>Model call log</b> keeps every request and raw response, with the key removed.</li></ul>
+      </section>
+
+      <section id="help-fair"><h3>Fairness</h3>
+        <ul><li>Solvers call the functions through a service. The engine’s source and its mapping to the cube stay private.</li><li>A prompt containing any hidden problem’s state is refused, and a hill climbing run pauses if this happens.</li><li>A running solver receives only its current state, the target and the time limit.</li><li>Keep this page and the engine files out of reach of the solver. Separate processes alone do not stop a solver reading files on the same computer.</li></ul>
+      </section>
+
+      <section id="help-data"><h3>Your data</h3>
+        <p>Everything is stored on this computer in the <code>.runtime</code> folder: saved versions, hill climbing runs, benchmark results, head-to-head runs, downloaded prompts and model call logs. Back up that folder to keep your results. Versions you save are never overwritten.</p>
+      </section>
+    </div>
+  </div>
+</dialog>
+</body></html>

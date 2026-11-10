@@ -1,0 +1,358 @@
+{
+  "basic_01_depth_01": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      7
+    ],
+    "current_state": "AAAAAADDDEBBEBBEBBCCCCCCCCCAAADDDDDDEEBEEBEEBFFFFFFFFF"
+  },
+  "basic_02_depth_03": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      10,
+      7,
+      12
+    ],
+    "current_state": "CAAFAAFDDBBBEBBEEEAFFACCDCCFAACDDCDDBEEBEEBBEFFDFFDCCA"
+  },
+  "easy_01_depth_04": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      2,
+      14,
+      2,
+      6
+    ],
+    "current_state": "AAAAAAEEAEEECBBCBBDDFCCECCEBBDFDDBDDBBFFEDFEDCCCFFAFFA"
+  },
+  "easy_02_depth_05": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      10,
+      13,
+      15,
+      9,
+      13
+    ],
+    "current_state": "BBEEAAEAABBDBBDFFFACCFCCFEEBAADDDDDDFCCEEABBACFDCFFEEC"
+  },
+  "easy_03_depth_06": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      13,
+      8,
+      15,
+      13,
+      3,
+      11
+    ],
+    "current_state": "EBCAACEBFADDBBBBCCCCEFCDADDCFFEDEBDBDEDAEAFFEBFFAFCAEA"
+  },
+  "easy_04_depth_07": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      14,
+      16,
+      10,
+      8,
+      16,
+      4,
+      16
+    ],
+    "current_state": "BDFCAFBBDBEEBBEBBECCFCCFDDCEEDDDAEDFAEAAEACBCAFFAFFDCA"
+  },
+  "moderate_01_depth_08": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      13,
+      8,
+      0,
+      7,
+      5,
+      1,
+      5,
+      7
+    ],
+    "current_state": "EEBFADAAAFBCDBABFDBBBBCCEEDFDFADAADECBCEECEEADFDCFCFFC"
+  },
+  "moderate_02_depth_09": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      11,
+      5,
+      11,
+      15,
+      14,
+      3,
+      1,
+      10,
+      14
+    ],
+    "current_state": "FABDACEFCEEAEBBEAACDACCDCFFBEDADFBCFBBDBEDDEDCCAFFAEBF"
+  },
+  "moderate_03_depth_10": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      2,
+      13,
+      4,
+      9,
+      12,
+      15,
+      5,
+      9,
+      8,
+      13
+    ],
+    "current_state": "EBAFACFBDFAFFBCEFDBDEBCECDCBEACDAAFFCDAAEACEDECDDFEBBB"
+  },
+  "moderate_04_depth_10": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      11,
+      2,
+      16,
+      5,
+      7,
+      2,
+      16,
+      12,
+      9,
+      5
+    ],
+    "current_state": "CAFDAFDABCBEBBEAEDBFADCDCCEDACFDCBCEBFFCEEFEEABDAFDFBA"
+  },
+  "moderate_05_depth_11": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      13,
+      8,
+      4,
+      11,
+      8,
+      0,
+      13,
+      15,
+      5,
+      7,
+      3
+    ],
+    "current_state": "CDDEACAADFEFABAAFCECEACBCBBEDFBDDBBDDFFDEFAFABCEEFEBCC"
+  },
+  "moderate_06_depth_12": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      8,
+      9,
+      4,
+      12,
+      17,
+      5,
+      7,
+      5,
+      16,
+      14,
+      6,
+      11
+    ],
+    "current_state": "EDDEAABABFBBDBDDDAACDCCECEEEAFADFAFFCCFEEBCFACCDBFFEBB"
+  },
+  "difficult_01_depth_13": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      15,
+      4,
+      8,
+      13,
+      16,
+      11,
+      14,
+      3,
+      14,
+      2,
+      3,
+      9,
+      16
+    ],
+    "current_state": "DDCEABEEDCFAABACBDCCBCCCAEBEDAADAFCFFFDFEBAEFEBEFFDBDB"
+  },
+  "difficult_02_depth_14": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      17,
+      12,
+      6,
+      10,
+      14,
+      9,
+      1,
+      16,
+      0,
+      4,
+      17,
+      10,
+      12,
+      5
+    ],
+    "current_state": "DADAABBCAEAFFBCFDBADFECBACDCAEDDFADCEEFEEFCBEBFCBFCDEB"
+  },
+  "difficult_03_depth_16": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      5,
+      16,
+      10,
+      6,
+      9,
+      8,
+      16,
+      2,
+      17,
+      10,
+      0,
+      13,
+      3,
+      1,
+      16,
+      3
+    ],
+    "current_state": "DABBADDDAECDFBACEEEEFFCBFDDBBBADCAACFCCFEDCEAFFEBFEACB"
+  },
+  "difficult_04_depth_17": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      0,
+      4,
+      12,
+      9,
+      2,
+      12,
+      9,
+      5,
+      16,
+      7,
+      9,
+      12,
+      5,
+      7,
+      2,
+      3,
+      13
+    ],
+    "current_state": "EDCAADCCDFEEEBFDECAEEDCADCFCABDDFBFAFBBBEBFCBDFAAFCEBA"
+  },
+  "difficult_05_depth_19": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      1,
+      13,
+      5,
+      1,
+      7,
+      14,
+      4,
+      14,
+      11,
+      15,
+      13,
+      7,
+      11,
+      5,
+      10,
+      3,
+      7,
+      0,
+      3
+    ],
+    "current_state": "DAFAADCCBCBEABFFFEEBADCECEABDBFDBDDFEBAEECFADACCEFCDFB"
+  },
+  "difficult_06_depth_20": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      16,
+      5,
+      2,
+      6,
+      13,
+      7,
+      13,
+      9,
+      15,
+      14,
+      7,
+      9,
+      2,
+      9,
+      14,
+      11,
+      8,
+      16,
+      7,
+      3
+    ],
+    "current_state": "ADDFADDCABCBABEEDAFECFCBAADEFCADBBAEFBECEEDEFCFBDFBCCF"
+  },
+  "advanced_01_depth_21": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      12,
+      8,
+      5,
+      17,
+      11,
+      0,
+      7,
+      13,
+      0,
+      3,
+      16,
+      13,
+      7,
+      11,
+      8,
+      17,
+      1,
+      9,
+      5,
+      7,
+      5
+    ],
+    "current_state": "AEECADAEECBCCBFDFBFDDBCEFFBEDCBDBDEAEABCECFADAFFAFDCAB"
+  },
+  "advanced_02_depth_30": {
+    "start_state": "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF",
+    "moves": [
+      1,
+      4,
+      17,
+      13,
+      8,
+      2,
+      4,
+      2,
+      5,
+      7,
+      15,
+      1,
+      10,
+      2,
+      13,
+      10,
+      3,
+      11,
+      7,
+      17,
+      5,
+      10,
+      3,
+      17,
+      12,
+      3,
+      16,
+      9,
+      5,
+      14
+    ],
+    "current_state": "CDACAEFCCAABFBFFCDEBBACECFEEDAFDEDDFDADCEBBAAFBEBFDBEC"
+  }
+}

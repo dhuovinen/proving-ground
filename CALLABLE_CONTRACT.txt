@@ -1,0 +1,48 @@
+solve(value: str) -> str
+
+INPUT:
+A JSON-encoded string containing:
+{
+  "start_state": "<54-character string>",
+  "target_state": "<54-character string>",
+  "max_time_seconds": 30
+}
+
+Each state contains exactly nine occurrences of each symbol A, B, C, D, E and F.
+
+The runtime supplies a public Python module named transformations providing:
+apply(state: str, function_id: int) -> str
+
+function_id must be an integer from 0 through 26. Named functions F0 through
+F26 are also callable. These fixed reversible transformations execute through
+an external service. Their implementations are not visible to the candidate.
+The active operation profile is version 2.0-27.
+
+OUTPUT:
+Return a JSON-encoded string containing:
+{
+  "solved": true,
+  "solution": [7, 3, 18, 26],
+  "statistics": {
+    "states_examined": 15000,
+    "function_calls": 45000
+  }
+}
+
+The example sequence illustrates the format, not a solution to a supplied case.
+The solution IDs are executed in array order. For a failed attempt, return:
+{
+  "solved": false,
+  "solution": [],
+  "statistics": {
+    "states_examined": 0,
+    "function_calls": 0
+  }
+}
+
+Report actual counters accumulated during an unsuccessful attempt; they can be
+nonzero. Counters must be nonnegative integers. An already-solved input requires
+a successful empty sequence. The tester independently measures wall-clock time
+including process startup, import, search and remote calls. It enforces the
+deadline and verifies the returned sequence through the original service engine.
+Correctness is determined by exact target-state replay, not output string equality.

@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.runtime/
+.env
+exported_climbs/
+*.tmp
+.DS_Store

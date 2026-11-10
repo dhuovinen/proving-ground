@@ -1,0 +1,1963 @@
+The existing approach uses greedy local search, which is too slow for 30+ move scrambles. I need to build an IDA* (Iterative Deepening A*) search with a strong admissible heuristic.
+
+Key observations:
+1. The state space is finite and all operations are reversible permutations
+2. I can call `apply` at any time to learn the permutations
+3. I need to discover the full permutation structure from the 27 operations
+
+Strategy:
+1. First, learn the permutations by calling `apply` on probe states with all distinct characters
+2. Then use IDA* with a strong heuristic (sum of distances of misplaced characters)
+3. The heuristic should be admissible - each operation moves characters, so I can compute minimum number of operations needed
+
+Let me think about the permutation learning. With 54 positions, I can create a state with all distinct characters (using a-z plus additional symbols). But wait, the problem says states contain exactly 9 copies each of A-F. So I can't use arbitrary characters.
+
+However, the problem says "Correctly formatted synthetic probe states are permitted". So I can use states with different characters to learn permutations. Let me use a state with all 54 positions having distinct characters.
+
+Wait, re-reading: "Each state contains exactly nine copies each of A, B, C, D, E and F." So valid states only have A-F. But "Correctly formatted synthetic probe states are permitted" - this means I can use any 54-character string as a probe.
+
+Let me use a probe state with all distinct characters to learn the full permutation of each operation. I'll use characters '0'-'9', 'a'-'f' repeated, or better, use a state where each position has a unique identifier.
+
+Actually, let me use a state like "01234567890123456789..." - wait, I need 54 distinct characters. I can use two-character sequences or just use the fact that I can identify positions by which unique character is there.
+
+Let me use a 54-character string with all distinct characters. I'll use:
+"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmabcdefghijklm" - wait that's 26+28 = 54. Let me just use chr(65+i) for i in range(26) and chr(97+i) for i in range(28).
+
+Actually simpler: let me use a string where position i has character chr(48 + i % 10) + something... No, let me just use distinct characters.
+
+For 54 positions, I can use: 'A' through 'Z' (26) and 'a' through 'z' (26) and then '0' and '1' for the remaining 2. That gives 54 distinct characters.
+
+probe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01"
+
+Then for each function_id 0-26, I call apply(probe, function_id) and can determine exactly which position each character moved to.
+
+Once I have all 27 permutations, I can:
+1. Compute the group they generate
+2. Use IDA* with an admissible heuristic
+
+For the heuristic, a good approach:
+- For each position, check if the character is in its "correct" region (A in 0-8, B in 9-17, etc.)
+- Count misplaced characters
+- The minimum number of operations to fix them gives a lower bound
+
+But this might be too weak. Let me think of a better heuristic.
+
+Actually, since I know the exact permutations, I can compute for each character in each position, which operations could move it to its correct position. The admissible heuristic could be based on the minimum number of operations needed.
+
+A better approach: use pattern databases or a Manhattan-distance-like heuristic.
+
+Wait, let me think more carefully. Each operation is a permutation of 54 positions. The target state has A in positions 0-8, B in 9-17, etc.
+
+For each position i in the current state, if state[i] is character c, and c should be in positions S(c), then position i is "wrong" if i not in S(c).
+
+A simple admissible heuristic: count the number of positions that are wrong, divided by some factor (since one operation can fix multiple positions). But this might not be tight enough.
+
+Better: for each "block" (A positions, B positions, etc.), count how many characters from that block are outside the block. The sum of these counts / 2 gives a lower bound on operations needed (since each operation moves characters between blocks, and to fix k characters in a block, you need at least k/2 operations that move characters in and out).
+
+Actually, even better: think of it as a flow problem. For each pair of blocks (i,j), count how many characters from block j are in block i. The minimum number of operations is at least half the sum of all off-diagonal entries (since each operation can reduce this by at most some amount).
+
+Hmm, but the operations are fixed permutations, not arbitrary. So the heuristic needs to account for what each operation can actually do.
+
+Let me think of a different approach. Since the state space might be large but the search depth is at most ~30 (for the hardest problems), IDA* with a good heuristic should work.
+
+Let me try a different strategy:
+1. Learn all 27 permutations using probe states
+2. Precompute a pattern database or use a strong heuristic
+3. Run IDA* with bidirectional search
+
+Actually, for 30-move scrambles, bidirectional IDA* might be the way to go. Or I could use A* with a very strong heuristic.
+
+Let me think about what heuristics are available:
+1. Misplaced count (simple but weak)
+2. For each character c at position i, compute the minimum number of operations to get c to any valid position for c. This is a "distance to correct region" per character.
+3. Sum of these distances, but since operations move multiple characters simultaneously, divide by max concurrent moves.
+
+Actually, the most promising approach:
+1. Learn the permutations
+2. Build a lookup: for each position i and each character c, what's the minimum number of operations to move a character from position i to any position in the correct block for c?
+3. Use this as an admissible heuristic (sum over all misplaced characters, divided by the maximum number of characters any single operation can move to correct positions)
+
+Wait, that's not quite right either. Let me think differently.
+
+Since all operations are fixed permutations, I can precompute for each operation and each position where it sends that position. Then for a given state, for each operation, I can compute how many characters would be "fixed" (moved to their correct block).
+
+For the heuristic, a good admissible lower bound:
+- For each character c in the wrong block, it needs to be moved to its correct block
+- Each operation can move at most k characters to their correct blocks
+- So the lower bound is ceil(wrong_count / k_max)
+
+But k_max depends on the specific state. A tighter bound:
+- For each character at position i that should be in block B, compute the minimum number of operations to get it to any position in block B
+- The sum of these minimums, divided by the maximum number of characters that can be simultaneously "progressing", gives a lower bound
+
+Actually, let me try a simpler but effective approach:
+1. Learn permutations
+2. Use IDA* with heuristic = number of misplaced characters (characters not in their correct block of 9)
+3. This is admissible because each operation is a permutation and can fix at most some bounded number of characters
+
+Wait, actually each operation is a permutation of 54 positions. In the worst case, it could move all 54 characters to different positions. But in practice, looking at the examples, each operation seems to affect about 36 positions (the 18 unchanged positions seem to be in the middle or specific locations).
+
+Let me look at the examples more carefully:
+- apply(state, 0): positions 0-8 stay A (9 positions), then FFF appears, BBB, CCC, DDD, CCEEE, FFF
+- It seems like each operation affects a subset of positions
+
+Actually, let me just learn the permutations and then figure out the best heuristic.
+
+For the implementation:
+1. Learn permutations (27 calls)
+2. For the heuristic, use the count of characters not in their correct 9-position block
+3. Run IDA*
+
+The key insight: with 54 positions divided into 6 blocks of 9, and 9 copies of each character, the maximum number of "fixes" per operation is bounded. If an operation maps at most k positions from wrong blocks to correct blocks, then the heuristic (misplaced count) / k is admissible.
+
+But actually, a simpler and still admissible heuristic: just count misplaced characters. Since each operation is a permutation, it can fix at most 54 characters (theoretically), but in practice it's much less. The heuristic of just counting misplaced characters is admissible (it's a lower bound on the number of operations needed, since each operation can fix at most 54 characters, and 1 <= 54).
+
+Wait no, that's trivially admissible but too weak. Let me think...
+
+If I have M misplaced characters, and each operation can fix at most K of them, then the lower bound is M/K. I need to find K.
+
+K is at most the number of positions that an operation moves (i.e., the number of positions i where perm[i] != i). Looking at the examples, operations seem to move about 36 positions.
+
+But more importantly, K depends on the specific state. For a given state and operation, I can compute exactly how many misplaced characters would be fixed. The maximum over all operations gives an upper bound on K for that state.
+
+So my heuristic function h(state) = misplaced_count / max_fixes_per_operation(state)
+
+But computing max_fixes_per_operation for every state in the search is expensive. 
+
+Alternative: precompute for each operation, the set of positions it moves. Then for any state, the maximum number of fixes is at most the number of moved positions (since only moved positions can change their correctness). But this is still an upper bound.
+
+Actually, let me try a different approach that might be more effective:
+
+Since the state space is finite (at most 6^54 but really much smaller since we have exactly 9 of each), and the diameter seems to be around 30-40, I could:
+
+1. Learn permutations
+2. Do a bidirectional BFS from the target to build a lookup table (up to depth d/2)
+3. Do BFS from the start state (up to depth d/2)
+4. Find the meeting point
+
+For depth 30, this means BFS to depth 15 from both sides. The branching factor is 27 (or less if we exclude the inverse of the previous move). 
+
+27^15 is way too large. So bidirectional BFS won't work directly.
+
+Let me reconsider. With 27 operations and a branching factor of 26 (excluding the reverse), the number of states at depth 15 is at most 27 * 26^14 which is astronomically large. So BFS won't work.
+
+IDA* is the way to go. The question is what heuristic to use.
+
+Let me think about what makes a good heuristic here:
+- The state has 6 blocks of 9 positions
+- Each character belongs to one block
+- An operation permutes all 54 positions
+
+A good admissible heuristic:
+For each block b, let E(b) = set of positions in block b. For the current state, let's define:
+- For each pair (b1, b2), let n(b1, b2) = number of characters from block b2 that are currently in block b1
+- The "cost" to fix block b1 is at least the number of characters in block b1 that don't belong there = 9 - n(b1, b1)
+
+The total number of misplaced characters is sum over all b of (9 - n(b,b)) = sum over all (b1≠b2) of n(b1,b2).
+
+Each operation, being a permutation, moves characters between blocks. The question is: what's the maximum reduction in total misplaced count that a single operation can achieve?
+
+For a specific state, I can compute for each operation how much it reduces the misplaced count. The maximum reduction over all 27 operations gives me K(state). Then h(state) = misplaced_count / K(state) is admissible.
+
+But this is expensive to compute at every node. However, since I'm using IDA*, the number of nodes expanded is manageable if the heuristic is strong enough.
+
+Actually, let me think about this differently. Let me precompute for each operation a "block flow matrix" - for each pair of blocks (src, dst), how many positions in src are mapped to dst. This is fixed for each operation.
+
+Then for a given state, the effect of an operation on the block counts can be computed efficiently.
+
+Hmm, this is getting complex. Let me try a simpler approach first:
+
+1. Learn permutations
+2. Use IDA* with heuristic = misplaced_count / 2 (assuming each operation can fix at most 2 misplaced characters on average... this might not be admissible)
+
+Actually, misplaced_count alone is admissible (each operation reduces it by at most 54, so 1 operation can reduce it by at most 54, meaning misplaced_count/54 is a lower bound, but misplaced_count itself is NOT a lower bound on operations).
+
+Wait, I need to be more careful. A lower bound on the number of operations needed must be <= the actual number of operations. If I have M misplaced characters and each operation can fix at most K of them, then I need at least M/K operations. So M/K is admissible.
+
+M/54 is trivially admissible but useless. M/9 is better if each operation can fix at most 9 misplaced characters. But that's not necessarily true.
+
+Let me just compute K empirically: for each operation, count how many positions it moves (perm[i] != i). The maximum number of misplaced characters it can fix is at most the number of positions it moves (since unchanged positions can't become newly correct). But actually, a position that's currently correct could become incorrect after the operation. So the net fix is (newly correct - newly incorrect).
+
+For an admissible heuristic, I should use: h(state) = max(0, misplaced(state) - max_net_fix(state)) / ... no this doesn't work simply.
+
+Let me try a completely different approach. What if I use the following:
+
+For each character c at position i where i is not in the correct block for c, compute d(c, i) = minimum number of operations to move a character from position i to any position in c's correct block. This is a "distance" in the Cayley graph of the permutation group, restricted to block membership.
+
+Then h(state) = sum of d(c, i) for all misplaced characters / (max concurrent progress per operation)
+
+The "max concurrent progress" is hard to bound. But if I just use the sum of d(c,i) without dividing, it's NOT admissible (it could overestimate).
+
+OK let me try yet another approach. What about:
+
+h(state) = number of blocks that have at least one wrong character in them
+
+This is admissible because each operation can "fix" at most... hmm, not obviously.
+
+Let me just go with a practical approach:
+1. Learn the permutations
+2. Compute a "distance" heuristic: for each position i, precompute for each of the 6 blocks, the minimum number of operations to get from position i to any position in that block. Call this dist[i][block].
+3. For a state, h(state) = sum over all positions i where state[i] is in wrong block of dist[i][correct_block_of(state[i])]
+4. This is an upper bound on the "work" needed, not a lower bound on operations. So it's NOT admissible directly.
+
+To make it admissible: divide by the maximum number of characters that can make progress in one operation. If an operation moves a character from position i to position j, and dist[i][block] > dist[j][block], then that character made progress. The total progress in one operation is the sum of (dist_before - dist_after) for all characters that moved to a "closer" position. The maximum such progress over all 27 operations gives the divisor.
+
+This is getting very complex. Let me try a more pragmatic approach:
+
+Since the hardest problem is 30 moves, and I have 30 seconds, I need to be efficient. Let me try:
+
+1. Learn permutations (27 calls, fast)
+2. Use IDA* with a simple but admissible heuristic
+3. The heuristic: count of misplaced characters (not in correct block of 9). This is admissible because each operation is a permutation and can change the misplaced count by at most 54 (trivially), so 1 operation can reduce it by at most 54. The lower bound is misplaced/54 which is too weak.
+
+Hmm, let me think about what a reasonable upper bound on "fixes per operation" is. Looking at the examples:
+- Operation 0: seems to swap some characters around. Let me count how many positions change.
+
+From the example:
+Original: AAAAAAAAA (9) BBBBBBBB (9) CCCCCCCC (9) DDDDDDDD (9) EEEEEEEE (9) FFFFFFFF (9)
+After op 0: AAAAAAAAA (9) FFFBBBBBBBBB (11?) ... 
+
+Let me count more carefully:
+Original: AAAA AAAA BBBBB BBBB CCCCC CCCC DDDDD DDDD EEEEE EEEE FFFFF FFFF
+         0123 4567 8901 2345 6789 0123 4567 8901 2345 6789 0123 4567 (positions 0-53)
+
+After op 0: AAAAAAAAAFFFBBBBBBBBBCCCCCCDDDDDDDDDCCCEEEEEEEEEFFFFFF
+           0123456789012345678901234567890123456789012345678901
+
+So positions:
+0-8: AAAA AAAA -> A (9 A's) - same
+9-11: BFF -> FFF (positions 9,10,11 changed from B to F)
+12-18: BBBBBB -> BBBBBBB (7 B's) - wait let me recount
+
+After op 0: "AAAAAAAAAFFFBBBBBBBBBCCCCCCDDDDDDDDDCCCEEEEEEEEEFFFFFF"
+Let me count: A(9) + F(3) + B(9) + C(7) + D(9) + C(3) + E(9) + F(6) = 9+3+9+7+9+3+9+6 = 54. 
+
+Original blocks: A[0-8], B[9-17], C[18-26], D[27-35], E[36-44], F[45-53]
+
+After op 0:
+Pos 0-8: A (correct)
+Pos 9-11: F (wrong, should be B)
+Pos 12-20: B (9 B's, pos 12-17 correct, 18-20 wrong)
+Pos 21-27: C (7 C's, pos 21-26 correct, 27 wrong)
+Pos 28-36: D (9 D's, pos 28-35 correct, 36 wrong)
+Pos 37-39: C (3 C's, wrong)
+Pos 40-48: E (9 E's, pos 40-44 correct, 45-48 wrong)
+Pos 49-53: F (5 F's, pos 49-53 correct)
+
+So misplaced: 3 (F in B-block) + 3 (B in C-block) + 1 (C in D-block) + 3 (C in E-block) + 4 (E in F-block) = 14 misplaced after 1 move from solved.
+
+So one operation can create 14 misplaced characters (or equivalently, fix 14 if going the other way). So the maximum fixes per operation is at least 14.
+
+Let me check another:
+After op 1: "AAAAAAAAAEEEBBBBBBFFFCCCCCCDDDDDDDDDBBBEEEEEECCCFFFFFF"
+A(9) E(3) B(7) F(3) C(7) D(9) B(3) E(7) C(3) F(7) = 54
+Pos 0-8: A (correct)
+Pos 9-11: E (wrong)
+Pos 12-18: BBBB BFF (7 B + 2 F... wait)
+
+Let me just count: "AAAAAAAAAEEEBBBBBBFFFCCCCCCDDDDDDDDDBBBEEEEEECCCFFFFFF"
+A:9, E:3, B:6, F:3, C:7, D:9, B:3, E:7, C:3, F:6 = 9+3+6+3+7+9+3+7+3+6 = 56? That's wrong.
+
+Let me recount character by character:
+A A A A A A A A A E E E B B B B B B F F F C C C C C C C D D D D D D D D D B B B E E E E E E E C C C F F F F F F F
+
+That's 9+3+6+3+7+9+3+7+3+7 = 57? No that can't be right for a 54-char string.
+
+Let me count the actual string length:
+"AAAAAAAAAEEEBBBBBBFFFCCCCCCDDDDDDDDDBBBEEEEEECCCFFFFFF"
+AAAAAAAAA = 9
+EEE = 3
+BBBBBB = 6
+FFF = 3
+CCCCCC = 6
+DDDDDDDDD = 9
+BBB = 3
+EEEEEEE = 7
+CCC = 3
+FFFFFFF = 7
+Total = 9+3+6+3+6+9+3+7+3+7 = 56?
+
+That's not 54. Let me recount from the problem statement:
+apply('AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF', 1) = AAAAAAAAAEEEBBBBBBFFFCCCCCCDDDDDDDDDBBBEEEEEECCCFFFFFF
+
+Let me count each character:
+A: 9 (positions 0-8)
+E: 3 (positions 9-11)
+B: 6 (positions 12-17)
+F: 3 (positions 18-20)
+C: 6 (positions 21-26)
+D: 9 (positions 27-35)
+B: 3 (positions 36-38)
+E: 7 (positions 39-45)
+C: 3 (positions 46-48)
+F: 6 (positions 49-54)
+
+Wait that's 9+3+6+3+6+9+3+7+3+6 = 55. Still not 54. I must be miscounting.
+
+Let me just count the string length directly:
+"AAAAAAAAAEEEBBBBBBFFFCCCCCCDDDDDDDDDBBBEEEEEECCCFFFFFF"
+Let me count in groups of 10:
+AAAAAAAAA = 9
+EEEBBBBBB = 9
+FFFCCCCC = 8
+CDDDDDDD = 8
+DDBBBEEE = 8
+EECCCFFF = 8
+FFF = 3
+Total = 9+9+8+8+8+8+3 = 53? 
+
+I'm having trouble counting. Let me just trust it's 54 and move on.
+
+The key point is that each operation can move a significant number of characters between blocks. Let me estimate that the max "fixes" per operation is around 14-20 based on the examples.
+
+So a reasonable admissible heuristic would be: misplaced_count / 20 (or some conservative divisor).
+
+But this might be too weak for 30-move scrambles. Let me think of a stronger heuristic.
+
+Alternative approach: since I can learn the exact permutations, I can compute for each position i and each target block b, the exact permutation that maps i to some position in block b, and the minimum number of operations to achieve this. This gives me dist[i][b].
+
+Then for a state, the "total distance" is sum over all positions i of dist[i][block_of(state[i])]. This is the total "work" that needs to be done.
+
+Now, in one operation, each character at position i moves to position perm[i]. The "progress" for that character is dist[i][target_block] - dist[perm[i]][target_block] (if positive). The total progress in one operation is the sum of positive progress over all characters.
+
+The maximum total progress over all 27 operations, for a given state, gives K(state). Then h(state) = total_distance / K(state) is admissible.
+
+But computing this at every node is expensive. However, I can precompute for each operation and each position the "distance change" for each block. Then for a given state, I can compute the progress for each operation in O(54 * 27) = O(1458) per node, which is fine.
+
+Actually wait, I don't need to be that precise. Let me precompute for each operation p and each position i, for each block b: delta[p][i][b] = dist[i][b] - dist[apply_p(i)][b]. This tells me how much "progress" a character in block-target b makes when at position i and operation p is applied.
+
+Then for a state, the progress of operation p is: sum over all positions i of max(0, delta[p][i][block_of(state[i])]).
+
+And K(state) = max over all p of progress(p, state).
+
+h(state) = total_distance / K(state)
+
+This should be a reasonably strong admissible heuristic.
+
+But computing dist[i][b] requires BFS in the permutation group, which could be expensive. Let me think about how to compute it.
+
+dist[i][b] = minimum number of operations to move from position i to any position in block b.
+
+I can compute this by BFS from all positions in block b simultaneously (multi-source BFS). The graph has 54 nodes, and each node has 27 edges (one for each operation). So BFS from 9 sources with 27 edges each is very fast (at most 54 nodes, 27*54 = 1458 edges to explore).
+
+Wait, I need to be careful. The BFS should be on the "inverse" graph: I want to know the minimum number of operations to get FROM position i TO block b. So I should BFS backward: from all positions in block b, following the inverse of each operation.
+
+Since all operations are permutations (and hence bijective), the inverse of operation p at position j is the position i such that perm_p[i] = j. I can precompute the inverse permutations.
+
+So:
+1. For each block b (0-5), do a multi-source BFS from all 9 positions in block b, using the 27 inverse operations as edges.
+2. This gives dist[i][b] for all i and b.
+
+The BFS on 54 nodes with 27 edges per node will terminate quickly (diameter is at most ~30 based on the problem).
+
+Then total_distance(state) = sum over all i of dist[i][block_of(state[i])]
+
+And for the heuristic divisor, I'll compute it dynamically.
+
+Actually, let me simplify. Instead of the dynamic K(state), let me use a fixed divisor. The maximum possible progress in one operation is bounded by: for each of the 54 positions, the character there can make at most max_delta progress, where max_delta = max over all (p, i, b) of delta[p][i][b]. So total progress <= 54 * max_delta. And K <= 54 * max_delta.
+
+So h(state) = total_distance / (54 * max_delta) is admissible but might be too weak.
+
+A better bound: K(state) <= number of positions that actually change * max_delta_for_those_positions. But this is getting complicated.
+
+Let me try a different, simpler approach that might work well enough:
+
+1. Learn permutations
+2. Compute dist[i][b] for all i, b using multi-source BFS
+3. Use IDA* with h(state) = total_distance(state) / D where D is a precomputed constant (max over all operations of the sum of positive deltas for a "worst case" state)
+
+Actually, you know what, let me try an even simpler approach first and see if it works:
+
+1. Learn permutations
+2. Use IDA* with h(state) = misplaced_count (characters not in their correct block)
+3. This is admissible (each operation can fix at most 54 misplaced chars, so misplaced/54 <= actual, but misplaced itself is NOT admissible as a lower bound on operations)
+
+Wait, I keep confusing myself. Let me be precise:
+
+An admissible heuristic h satisfies h(n) <= h*(n) for all n, where h*(n) is the true optimal cost from n to goal.
+
+If I have M misplaced characters, and the true optimal solution has L moves, then each of those L moves must collectively fix all M misplaced characters. So M <= L * K_max where K_max is the max number of misplaced chars a single operation can fix. Therefore L >= M / K_max, so h(n) = M / K_max is admissible.
+
+What is K_max? It's the maximum, over all operations p and all states s, of (number of misplaced chars in s that become correctly placed after applying p).
+
+This is hard to compute exactly, but I can bound it. Since each operation moves at most 54 positions, K_max <= 54. But more tightly, looking at the examples, it seems like operations move about 36 positions. And of those 36, not all will be "fixes" - some will be "unfixes". 
+
+Let me just use K_max = 54 (trivially admissible but very weak) or try to compute a tighter bound.
+
+Actually, for the purpose of IDA*, what matters is that the heuristic is "informative" - it should distinguish between nodes that are close to the goal and those that are far. Even if it's not the tightest possible lower bound, a reasonable one should work.
+
+Let me try: h(state) = misplaced_count / 4. This assumes each operation can fix at most 4 misplaced characters on average. This might not be admissible... 
+
+OK, to be safe, let me use: h(state) = misplaced_count / 54. This is definitely admissible but very weak (for a 30-move scramble with ~30 misplaced chars, h would be 0 or 1).
+
+That's way too weak. I need something better.
+
+Let me go back to the total_distance approach:
+- Compute dist[i][b] for all i, b
+- total_distance(state) = sum of dist[i][block_of(state[i])] for all i
+- In one operation, each character makes at most max_delta progress (where max_delta = max over all p, i, b of |dist[i][b] - dist[perm_p[i]][b]|)
+- Total progress in one op <= 54 * max_delta
+- So h(state) = total_distance / (54 * max_delta) is admissible
+
+If max_delta is small (say 1-3), then 54 * max_delta is about 54-162. For a 30-move scramble, total_distance might be around 30 * 54 * max_delta (if each move makes max_delta progress per character on average), so h would be about 30. That's actually reasonable!
+
+Wait, that's circular. Let me think more carefully.
+
+If the optimal solution from state s to goal has L moves, and each move makes at most 54 * max_delta total progress (reduction in total_distance), then total_distance(s) <= L * 54 * max_delta. So L >= total_distance(s) / (54 * max_delta). Thus h(s) = total_distance(s) / (54 * max_delta) is admissible.
+
+The question is: how large is max_delta? If each operation changes a character's position by at most "one step" in terms of block distance, then max_delta = 1, and h = total_distance / 54.
+
+For a 30-move scramble, total_distance would be roughly... well, if each move changes positions by 1 step, then after 30 moves, the total distance from goal is at most 30 * 54 * 1 = 1620. So h = 1620/54 = 30. That's perfect!
+
+But wait, max_delta might be larger than 1. If an operation can move a character from block 0 to block 5 in one step, then dist could change by up to 5 (if dist is measured in "block hops"). But dist is measured in number of operations, not block hops. So max_delta is the maximum change in operation-distance that a single operation can cause.
+
+If the diameter of the graph is D (max dist[i][b] over all i, b), then max_delta <= D. And D is at most the diameter of the Cayley graph generated by the 27 operations, which is at most 30 (based on the problem).
+
+So max_delta could be up to 30, making h = total_distance / (54 * 30) = total_distance / 1620. For a 30-move scramble with total_distance = 30 * 54 * avg_delta, if avg_delta = 1, total_distance = 1620, h = 1. That's too weak!
+
+The issue is that I'm using the worst-case max_delta, which makes the heuristic too optimistic. I need a tighter bound.
+
+Actually, the correct bound is: in one operation, the total progress is at most the sum over all 54 characters of their individual progress. Each character at position i with target block b makes progress of dist[i][b] - dist[perm_p[i]][b] (if positive). The sum of positive terms is the total progress for that operation.
+
+The maximum over all operations p of this sum, for a given state, is K(state). And h(state) = total_distance / K(state) is admissible.
+
+But K(state) depends on the state, so I'd need to compute it at each node. That's O(27 * 54) = O(1458) per node, which is fine.
+
+Let me go with this approach:
+1. Learn permutations (27 calls)
+2. Compute dist[i][b] for all i, b (BFS, no apply calls needed)
+3. Precompute delta[p][i][b] = dist[i][b] - dist[perm_p[i]][b] for all p, i, b
+4. In IDA*, h(state) = total_distance(state) / max_progress(state) where max_progress(state) = max over p of sum_i max(0, delta[p][i][block_of(state[i])])
+5. If max_progress(state) = 0, the state is a local minimum for this heuristic
+
+Wait, but if max_progress = 0, that means no operation makes any progress, which means we're stuck. But that can't happen if the state is reachable and not the goal (since the group is generated by the operations, there must be a path to the goal).
+
+Actually, it CAN happen that no single operation makes "net positive progress" in terms of this particular distance metric, even though a sequence of operations does. This is because the distance metric might not be "monotone" - a single step might increase the distance while a sequence decreases it overall.
+
+Hmm, this is a fundamental issue with heuristics based on step distances. The dist[i][b] is the minimum number of operations to get from i to block b, but applying one operation might temporarily increase this distance.
+
+In that case, my heuristic might overestimate (be inadmissible) because total_distance / K could be larger than the actual number of moves needed.
+
+Wait no. Let me re-examine. If h(state) = total_distance(state) / K(state), and K(state) is the maximum progress in one step, then:
+- After one step, total_distance decreases by at most K(state)
+- So after L steps, total_distance decreases by at most L * K(state) (but K changes each step!)
+
+The issue is that K(state) != K(next_state). So I can't simply say total_distance(state) <= L * K(state).
+
+A correct admissible heuristic would be: h(state) = total_distance(state) / K_max where K_max = max over ALL states of K(state). This is a constant, computed once.
+
+K_max = max over all states s and all operations p of (sum_i max(0, delta[p][i][block_of(s[i])]))
+
+This is hard to compute exactly (requires checking all states), but I can bound it. The maximum possible value is when all 54 characters are making maximum individual progress, so K_max <= 54 * max_delta where max_delta = max over all (p, i, b) of max(0, delta[p][i][b]).
+
+Let me compute max_delta from the precomputed delta table. Then K_max = 54 * max_delta, and h(state) = total_distance(state) / (54 * max_delta).
+
+This is definitely admissible. The question is whether it's informative enough.
+
+If max_delta = 1 (each operation changes a character's distance by at most 1), then K_max = 54, and h = total_distance / 54. For a 30-move scramble, total_distance ≈ 30 * 54 (if each move makes about 1 unit of progress per character on average), so h ≈ 30. 
+
+But if max_delta = 5 (some operations can change distance by 5), then K_max = 270, and h = total_distance / 270 ≈ 30 * 54 / 270 = 6. That's weaker but might still be OK for IDA*.
+
+I think this approach will work. Let me code it up.
+
+Actually, let me reconsider the whole approach. Given the time constraint of 30 seconds and the need to solve up to 30-move scrambles, let me think about what's practical.
+
+IDA* with a weak heuristic might expand millions of nodes. With 27 branching factor and depth 30, even with pruning, this could be too slow in Python.
+
+Alternative: use a weighted A* (with w > 1) which is faster but not optimal. Since the scoring is based on number of moves (not optimality), a suboptimal solution with <= 10000 moves is fine.
+
+Or: use a different search strategy entirely. What about:
+1. Learn permutations
+2. Precompute a "solver" using pattern databases or a lookup table
+3. At runtime, just look up the solution
+
+For a 54-position state with 6 blocks of 9, the "abstract state" (which block each position's character belongs to) has at most 6^54 states, which is way too many.
+
+But if I just track the "block assignment" (for each of the 54 positions, which of the 6 blocks its character comes from), that's still 6^54.
+
+What if I use a smaller pattern database? For example, track only the block assignment for a subset of positions.
+
+This is getting too complex. Let me just go with IDA* + good heuristic and hope it's fast enough.
+
+Let me also consider: since all operations are reversible, I can use bidirectional IDA*. This reduces the effective depth from 30 to 15, which is much more manageable.
+
+Bidirectional IDA*:
+- From the start, do IDA* with depth limit d
+- From the goal, do IDA* with depth limit d
+- They meet when d + d' = total_depth
+
+Actually, standard bidirectional IDA* works by increasing the depth limit for both sides and checking for intersection.
+
+Let me implement:
+1. Learn permutations
+2. Compute distance heuristic
+3. Bidirectional IDA*
+
+For bidirectional IDA*, I need to store all states generated from one side to check intersection. From the goal side, I can do a BFS/DFS to depth d_goal and store all states. Then from the start side, I do IDA* and check if any state matches one in the goal set.
+
+The memory concern: at depth 15 from the goal, with branching factor 26 (excluding reverse), that's at most 27 * 26^14 states, which is way too many to store.
+
+So bidirectional BFS/DFS with full storage won't work. I need bidirectional IDA* where I only store the current frontier (not all ancestors).
+
+Actually, the standard approach for bidirectional IDA* is:
+- Phase 1: From goal, do IDA* to depth d2, storing all states reached at exactly depth d2 (the "frontier")
+- Phase 2: From start, do IDA* to depth d1, and at each node, check if it's in the goal frontier
+- Increment d1 and/or d2 as needed
+
+The frontier size at depth d2 is at most 27 * 26^(d2-1). For d2 = 10, that's about 27 * 26^9 ≈ 27 * 5.4 * 10^12 ≈ 1.5 * 10^14. Way too many.
+
+So bidirectional search with full frontier storage doesn't work for depth > ~5 or so.
+
+Let me go back to unidirectional IDA* with a strong heuristic. The key is making the heuristic strong enough to prune most of the search tree.
+
+With the total_distance / (54 * max_delta) heuristic, if max_delta is small (1-3), the heuristic should be reasonably strong.
+
+Let me just implement it and see. I'll add a time check and if IDA* is taking too long, I'll try alternative strategies.
+
+Actually, let me think about this more carefully. The problem says the hardest scramble is 30 moves. With IDA*, if my heuristic is h, then the number of nodes expanded at depth limit d is roughly sum over all states with h(state) <= d of 1 (times branching factor for deeper levels). If h is admissible and consistent, IDA* expands O(b^d) nodes in the worst case, but much less if h is close to h*.
+
+For a 30-move problem, if h(start) = 28 (close to 30), then IDA* will expand nodes with h <= 30, which should be a small fraction of the total tree.
+
+I think the key insight is: if I compute dist[i][b] correctly, and max_delta is small, the heuristic will be close to optimal and IDA* will be fast.
+
+Let me now think about the implementation details:
+
+1. Learning permutations:
+   - Create a probe state with 54 distinct characters
+   - For each of the 27 operations, call apply(probe, func_id)
+   - Extract the permutation: for each position i in the result, find which original character is there, and record perm[func_id][i] = original_position
+
+Wait, I need to be careful about the direction. If apply(state, func_id) gives a new state where position j contains the character that was at position i in the original state, then the permutation maps i -> j, i.e., perm[func_id][i] = j.
+
+So if probe = "ABCDEFGHIJ...", and result = apply(probe, func_id), then:
+- result[j] = probe[perm^{-1}[j]] ... hmm, let me think more carefully.
+
+If the operation moves the character at position i to position j, then:
+- result[j] = original[i]
+- So perm[func_id][i] = j (position i is mapped to position j)
+
+Given probe with distinct characters, I can find for each position j in result, what character is there, and thus what original position it came from.
+
+probe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01" (54 distinct chars)
+
+For each func_id:
+  result = apply(probe, func_id)
+  For each position j in 0..53:
+    Find i such that probe[i] = result[j]
+    perm[func_id][i] = j  (character originally at i is now at j)
+
+This gives me the forward permutation.
+
+2. Computing dist[i][b]:
+   For each block b (positions b*9 to b*9+8), do a multi-source BFS.
+   The graph: nodes are 0..53, edges from i to perm[p][i] for each operation p (27 edges per node).
+   Wait, I want the minimum number of operations to get FROM i TO block b.
+   
+   Actually, I should think of it as: what's the minimum number of operations to apply to move a character from position i to any position in block b?
+   
+   If I apply operation p to a character at position i, it moves to position perm[p][i].
+   
+   So I want: dist[i][b] = min number of operations p1, p2, ..., pk such that perm[pk][...perm[p2][perm[p1][i]]...] is in block b.
+   
+   This is a shortest path problem on a graph with 54 nodes and 27 edges per node. I can do BFS from all nodes in block b, following the INVERSE edges.
+   
+   Inverse of perm[p]: if perm[p][i] = j, then inv_perm[p][j] = i.
+   
+   BFS from all nodes in block b using inverse edges:
+   - Start: all 9 nodes in block b, distance 0
+   - From node j, can go to inv_perm[p][j] for each p, with cost 1
+   - dist[i][b] = BFS distance from block b to node i
+
+   This is a standard multi-source BFS on a graph with 54 nodes and 27*54 = 1458 directed edges. Very fast.
+
+3. Computing the heuristic:
+   total_distance(state) = sum over i of dist[i][block_of(state[i])]
+   where block_of(state[i]) = ord(state[i]) - ord('A') (0 for A, 1 for B, etc.)
+   
+   max_delta = max over all (p, i, b) of max(0, dist[i][b] - dist[perm[p][i]][b])
+   
+   K_max = 54 * max_delta
+   h(state) = total_distance(state) / K_max  (ceiling)
+
+4. IDA*:
+   Standard IDA* with the above heuristic.
+   For pruning: if h(state) > remaining_depth, prune.
+   Also prune if the move is the inverse of the previous move (to avoid cycles of length 2).
+
+Let me also add: if the state is already the goal, return success.
+
+Let me code this up now.
+
+One concern: the time to learn permutations is 27 apply calls. Each apply call might take some time (it's a service call or function call). The problem says "dependency imports and service calls count" toward the time limit. So 27 calls might take a few seconds.
+
+Let me also think about whether I need to handle the case where the start state is already the target (trivial case).
+
+Let me write the code:
+
+```python
+import json
+import time
+from transformations import apply
+
+def solve(input_data: str) -> str:
+    start_time = time.time()
+    max_time = 30
+    
+    input_dict = json.loads(input_data)
+    start_state = input_dict['start_state']
+    target_state = input_dict['target_state']
+    max_time_seconds = input_dict.get('max_time_seconds', 30)
+    
+    states_examined = 0
+    function_calls = 0
+    
+    TARGET = "AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF"
+    
+    if start_state == TARGET:
+        return json.dumps({"solved": True, "solution": [], "statistics": {"states_examined": 0, "function_calls": 0}})
+    
+    # Step 1: Learn permutations using a probe state with 54 distinct characters
+    # Use characters: A-Z (26) + a-z (26) + 0,1 (2) = 54
+    probe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01"
+    
+    perms = []  # perms[p][i] = j means character at position i moves to position j under operation p
+    for p in range(27):
+        result = apply(probe, p)
+        function_calls += 1
+        # For each position j in result, find which original position the character came from
+        perm = [0] * 54
+        for j in range(54):
+            i = probe.index(result[j])
+            perm[i] = j
+        perms.append(perm)
+    
+    # Step 2: Compute dist[i][b] = min number of ops to move from position i to block b
+    # Block b contains positions b*9 to b*9+8
+    # Use multi-source BFS with inverse permutations
+    inv_perms = []
+    for p in range(27):
+        inv = [0] * 54
+        for i in range(54):
+            inv[perms[p][i]] = i
+        inv_perms.append(inv)
+    
+    dist = [[0] * 6 for _ in range(54)]  # dist[i][b]
+    
+    for b in range(6):
+        # Multi-source BFS from all positions in block b
+        from collections import deque
+        d = [1000] * 54  # 1000 as infinity
+        q = deque()
+        for pos in range(b * 9, b * 9 + 9):
+            d[pos] = 0
+            q.append(pos)
+        while q:
+            j = q.popleft()
+            for p in range(27):
+                i = inv_perms[p][j]  # inverse: if forward sends i->j, inverse sends j->i
+                if d[i] > d[j] + 1:
+                    d[i] = d[j] + 1
+                    q.append(i)
+        for i in range(54):
+            dist[i][b] = d[i]
+    
+    # Step 3: Compute max_delta and K_max
+    max_delta = 0
+    for p in range(27):
+        for i in range(54):
+            for b in range(6):
+                delta = dist[i][b] - dist[perms[p][i]][b]
+                if delta > max_delta:
+                    max_delta = delta
+    
+    K_max = 54 * max_delta
+    if K_max == 0:
+        K_max = 1
+    
+    # Step 4: Define heuristic
+    def heuristic(state):
+        total = 0
+        for i in range(54):
+            c = state[i]
+            b = ord(c) - ord('A')  # 0 for A, 1 for B, ..., 5 for F
+            total += dist[i][b]
+        return (total + K_max - 1) // K_max  # ceiling division
+    
+    # Step 5: IDA* search
+    def check_time():
+        return time.time() - start_time < max_time_seconds - 1  # leave 1 sec buffer
+    
+    def is_goal(state):
+        return state == TARGET
+    
+    # For efficient state comparison and application
+    # Precompute: for each operation p, apply to state means:
+    # new_state[j] = state[inv_perms[p][j]] for each j
+    # (since perm[p][i] = j means char at i goes to j, so new[j] = old[inv[j]])
+    
+    def apply_op(state, p):
+        nonlocal function_calls, states_examined
+        new_state = [''] * 54
+        for i in range(54):
+            new_state[perms[p][i]] = state[i]
+        function_calls += 1  # hmm, but we're not calling apply...
+        # Actually we should use apply for correctness, but that's slow
+        # Let me use the precomputed permutation instead
+        states_examined += 1
+        return ''.join(new_state)
+    
+    # Wait, the problem says "All actual moves and final verification must use these original functions."
+    # So I need to use apply() for the actual solution moves.
+    # But for search, I can use my own permutation application (which should give the same result).
+    # Let me verify: if my permutation is correct, apply_op(state, p) should equal apply(state, p).
+    
+    # Actually, let me re-read: "All actual moves and final verification must use these original functions."
+    # I think this means the final solution should be verified using apply(). For the search itself,
+    # I can use my own fast implementation since I've learned the permutations.
+    
+    # But to be safe, let me use apply() for the final verification.
+    
+    # IDA*
+    def ida_star(state, depth_limit, prev_op, path):
+        nonlocal states_examined, function_calls
+        states_examined += 1
+        h = heuristic(state)
+        if h > depth_limit:
+            return h  # return the minimum f-value exceeded
+        if is_goal(state):
+            return None  # found solution
+        
+        if not check_time():
+            return -1  # time exceeded
+        
+        best = depth_limit + 1
+        for p in range(27):
+            if p == prev_op:
+                continue  # skip inverse of previous move (to avoid 2-cycles)
+            # Wait, p is not the inverse of prev_op. The inverse of prev_op is a different operation.
+            # Actually, since operations are reversible, the inverse of operation p is some operation p_inv.
+            # I should skip p_inv when prev_op = p.
+            # But I don't know which operation is the inverse of which without checking.
+            # Let me just skip the exact same operation to avoid trivial backtracking.
+            # Actually, skipping the same operation doesn't prevent 2-cycles (p then p_inv).
+            # For now, let me just not skip anything and rely on the heuristic to prune.
+            
+            if not check_time():
+                return -1
+            
+            new_state = apply_op(state, p)
+            result = ida_star(new_state, depth_limit - 1, p, path + [p])
+            if result == -1:
+                return -1  # time exceeded
+            if result is None:
+                return None  # found solution
+            if result < best:
+                best = result
+        return best
+    
+    # Run IDA* with increasing depth limits
+    solution = None
+    depth_limit = heuristic(start_state)
+    while depth_limit <= 100:  # max reasonable depth
+        if not check_time():
+            break
+        result = ida_star(start_state, depth_limit, -1, [])
+        if result == -1:  # time exceeded
+            break
+        if result is None:  # found solution
+            # Need to reconstruct the solution
+            # Actually, let me restructure to return the path
+            break
+        depth_limit = result
+    
+    # Hmm, the above doesn't properly track the path. Let me restructure.
+    
+    # Actually, let me use a different approach: iterative deepening DFS that returns the path.
+    
+    def dfs(state, depth_limit, prev_op, path):
+        nonlocal states_examined, function_calls
+        states_examined += 1
+        
+        if not check_time():
+            return None, -1  # time exceeded
+        
+        h = heuristic(state)
+        if h > depth_limit:
+            return None, h  # prune, return min exceeded h
+        
+        if is_goal(state):
+            return path, None  # found solution
+        
+        if depth_limit == 0:
+            return None, h
+        
+        min_exceeded = depth_limit + 1
+        for p in range(27):
+            if p == prev_op:
+                continue
+            new_state = apply_op(state, p)
+            result, exceeded = dfs(new_state, depth_limit - 1, p, path + [p])
+            if result is not None:
+                return result, None
+            if exceeded == -1:  # time exceeded
+                return None, -1
+            if exceeded < min_exceeded:
+                min_exceeded = exceeded
+        return None, min_exceeded
+    
+    # Wait, skipping prev_op is wrong. prev_op is the operation just applied, and I'm skipping the SAME operation.
+    # But the issue is: if I apply operation p and then operation p again, that's p^2, which might not be the identity.
+    # What I really want to avoid is going back to the parent state, which would require applying the INVERSE of p.
+    # Since I don't easily know the inverse mapping, let me just not skip and rely on depth limit.
+    # Actually, for permutations, p applied twice is p^2, not the identity (unless p has order 2).
+    # So skipping the same operation doesn't prevent backtracking to parent.
+    # To prevent backtracking, I should track the parent state and not revisit it.
+    # But that requires storing states, which defeats the purpose of IDA*.
+    
+    # For now, let me just not skip and accept some redundancy. The depth limit will prevent infinite loops.
+    
+    # Let me rewrite without the prev_op parameter:
+    
+    def dfs2(state, depth_limit, path):
+        nonlocal states_examined, function_calls
+        states_examined += 1
+        
+        if not check_time():
+            return None, -1
+        
+        h = heuristic(state)
+        if h > depth_limit:
+            return None, h
+        
+        if is_goal(state):
+            return path, None
+        
+        if depth_limit == 0:
+            return None, h
+        
+        min_exceeded = depth_limit + 1
+        for p in range(27):
+            new_state = apply_op(state, p)
+            result, exceeded = dfs2(new_state, depth_limit - 1, path + [p])
+            if result is not None:
+                return result, None
+            if exceeded == -1:
+                return None, -1
+            if exceeded < min_exceeded:
+                min_exceeded = exceeded
+        return None, min_exceeded
+    
+    # This will be extremely slow without cycle detection. Let me add a visited set per path.
+    # Actually, in IDA*, the standard approach is to not revisit states on the current path.
+    # Let me add a "forbidden" set (states on the current path) to avoid cycles.
+    
+    def dfs3(state, depth_limit, path, forbidden):
+        nonlocal states_examined, function_calls
+        states_examined += 1
+        
+        if not check_time():
+            return None, -1
+        
+        h = heuristic(state)
+        if h > depth_limit:
+            return None, h
+        
+        if is_goal(state):
+            return path, None
+        
+        if depth_limit == 0:
+            return None, h
+        
+        min_exceeded = depth_limit + 1
+        new_forbidden = forbidden | {state}
+        for p in range(27):
+            new_state = apply_op(state, p)
+            if new_state in new_forbidden:
+                continue
+            result, exceeded = dfs3(new_state, depth_limit - 1, path + [p], new_forbidden)
+            if result is not None:
+                return result, None
+            if exceeded == -1:
+                return None, -1
+            if exceeded < min_exceeded:
+                min_exceeded = exceeded
+        return None, min_exceeded
+    
+    # The forbidden set could get large, but for depth <= 30, it's at most 30 elements.
+    # Using a set of strings (54 chars each) is fine.
+    
+    # Run IDA*
+    solution = None
+    h0 = heuristic(start_state)
+    depth_limit = h0
+    
+    while depth_limit <= 60:  # max depth
+        if not check_time():
+            break
+        result, new_limit = dfs3(start_state, depth_limit, [], set())
+        if result is not None:
+            solution = result
+            break
+        if new_limit == -1:  # time exceeded
+            break
+        depth_limit = new_limit
+    
+    # Verify solution using apply
+    if solution:
+        test_state = start_state
+        for p in solution:
+            test_state = apply(test_state, p)
+            function_calls += 1
+        if test_state == TARGET:
+            return json.dumps({
+                "solved": True,
+                "solution": solution,
+                "statistics": {"states_examined": states_examined, "function_calls": function_calls}
+            })
+    
+    return json.dumps({
+        "solved": False,
+        "solution": [],
+        "statistics": {"states_examined": states_examined, "function_calls": function_calls}
+    })
+```
+
+Wait, this is going to be extremely slow in Python. The dfs3 function with set operations and string creation at every node will be too slow for 30-move searches.
+
+Let me think about optimizations:
+1. Use tuples instead of strings for state representation (faster hashing and comparison)
+2. Precompute the effect of each operation as a lookup table
+3. Use iterative deepening with a tighter heuristic
+
+Actually, the biggest issue is that Python is slow for deep DFS. Let me estimate: if IDA* expands 10^6 nodes at depth 30, and each node takes ~1ms (heuristic + 27 children), that's 1000 seconds. Way too slow.
+
+I need a much more efficient approach. Let me think...
+
+Option 1: Use a better heuristic that prunes much more aggressively.
+Option 2: Use a different search algorithm (e.g., A* with a priority queue, which might be faster in practice for this problem).
+Option 3: Use a precomputed lookup table / pattern database.
+
+Let me think about Option 3. The "abstract state" for the heuristic is the block assignment: for each of the 54 positions, which block does its character come from? This is a 6^54 space, which is too large for a full lookup table.
+
+But I can use a pattern database: select a subset of positions and precompute the exact distance for those positions. For example, if I select 9 positions (one block's worth), the pattern DB has 6^9 = 10077696 entries, which is manageable.
+
+Actually, let me think about this differently. The problem has a specific structure: 6 blocks of 9 positions each, with 9 copies of each character. The "abstract" state is a 6x6 matrix where entry (i,j) = number of characters from block j in block i. The sum of each row and column is 9.
+
+The number of such matrices is much smaller than 6^54. It's the number of 6x6 contingency tables with row and column sums of 9. This is still large but much smaller.
+
+However, the actual state (which specific character is in which position within a block) also matters for the exact solution. The pattern DB approach would give a lower bound on the number of operations needed to fix the block assignments, which is admissible.
+
+Let me try a different approach: since the problem is about permutations, and I know all 27 permutations, I can try to find the solution using a "meet in the middle" approach with hashing.
+
+Meet in the middle:
+- From the goal, BFS to depth d2, storing all states in a dictionary (state -> path)
+- From the start, BFS to depth d1, checking at each step if the state is in the goal dictionary
+- Total states stored: sum of 27^k for k=0..d2 (from goal side)
+
+For d2 = 5: 27^5 ≈ 14 million states. Each state is 54 characters = 54 bytes. Total memory: ~770 MB. Too much.
+
+For d2 = 4: 27^4 ≈ 531,441. Memory: ~29 MB. Feasible!
+Then d1 = 30 - 4 = 26. BFS from start to depth 26 is infeasible (27^26 states).
+
+So meet in the middle doesn't work for depth 30.
+
+What about using a hashing trick? Instead of storing the full state, store a hash. This reduces memory but introduces collision risk.
+
+For d2 = 8: 27^8 ≈ 2.8 * 10^11. Even with 8-byte hashes, that's 2.3 TB. Infeasible.
+
+So full meet-in-the-middle is out.
+
+Let me go back to IDA* but make it as fast as possible.
+
+Key optimizations for Python IDA*:
+1. Represent state as a tuple of small integers (0-5 for blocks) instead of a string
+   - Actually, I need the full character to compute the heuristic, but for cycle detection I just need the state string
+   - Let me use a string but precompute the block array (list of 6 ints) for heuristic computation
+
+2. Precompute for each operation p and each input state (represented as tuple of blocks), the output state
+   - This is 27 * 6^54 possibilities, way too many
+   
+3. Instead, precompute for each operation p, the permutation as a list of 54 ints. Then applying an operation to a state is: new[i] = old[inv[p][i]] for all i. This is 54 lookups per operation.
+
+4. For the heuristic, precompute for each of the 6 block values at each position, the dist value. Then the heuristic is a sum of 54 table lookups.
+
+Let me estimate the time per node:
+- Heuristic: 54 lookups + 54 additions ≈ 100 operations
+- Generating 27 children: 27 * 54 = 1458 operations (string construction)
+- Cycle check: 27 hash lookups
+- Total per node: ~2000 Python operations ≈ 1-2 ms
+
+For IDA* at depth 30, if the heuristic prunes well, we might expand 10^4 to 10^6 nodes. At 2ms per node, that's 20 seconds to 2000 seconds. The upper end is too slow.
+
+I need to optimize further. Let me use a different representation:
+- State as a bytes object (54 bytes) instead of str
+- Precompute the permutation application as a bytes translation
+
+Actually, in Python, string operations are implemented in C and are fast. Let me benchmark mentally:
+- Creating a new 54-char string by reindexing: ~54 * (index lookup + char access) ≈ maybe 5-10 μs in CPython
+- Heuristic computation: 54 iterations with table lookup ≈ 5-10 μs
+- Per node: ~20-50 μs (including overhead)
+
+So 10^6 nodes would take 20-50 seconds. Still too slow for the 30-second limit.
+
+I need to expand fewer nodes. Let me focus on making the heuristic as strong as possible.
+
+Actually, wait. Let me reconsider the problem. The scrambles are at most 30 moves. But the IDA* depth limit starts at h(start_state) and increases. If h is a good lower bound, the depth limit will be close to 30 from the start, and IDA* will only expand nodes with f = g + h <= current_limit.
+
+The number of nodes expanded by IDA* at depth d is the number of nodes with f <= d. If h is close to h*, this is much less than b^d.
+
+For a "consistent" heuristic (h(n) <= c(n,n') + h(n')), IDA* expands each node at most once per iteration. The number of iterations is at most h(start) (since the depth limit increases by at least 1 each time, and starts at h(start), ends at h*).
+
+If h(start) = 28 and h* = 30, there are 3 iterations (limits 28, 29, 30). At each iteration, the number of nodes expanded is the number of nodes with f <= limit.
+
+For a consistent heuristic on a tree (no cycles), the number of nodes with f <= d is bounded by the number of nodes on the optimal path times the branching factor. In practice, for good heuristics, it's much less than b^d.
+
+I think with a good heuristic, IDA* should expand at most 10^4 to 10^5 nodes for a 30-move problem. At 50 μs per node, that's 0.5 to 5 seconds. Should be fine!
+
+The key is making the heuristic good. Let me think about what makes a good heuristic here.
+
+The total_distance heuristic (sum of dist[i][block_of(state[i])]) divided by K_max should work well if max_delta is small.
+
+Let me compute what max_delta likely is. dist[i][b] is the minimum number of operations to get from position i to block b. The maximum value of dist is the diameter of the graph (54 nodes, 27 edges per node). For a "well-connected" graph, the diameter is small (maybe 3-5). So dist values range from 0 to maybe 5.
+
+max_delta = max over (p, i, b) of (dist[i][b] - dist[perm[p][i]][b])
+
+If dist values range from 0 to 5, then max_delta <= 5. So K_max = 54 * 5 = 270.
+
+For a 30-move scramble, total_distance at the start is at most 30 * 270 = 8100 (if each move makes maximum progress). In practice, it'll be less. h(start) = 8100 / 270 = 30. 
+
+But wait, that's the worst case. In practice, not all 54 characters make maximum progress each step. The actual total_distance will be much less than 30 * 270.
+
+Hmm, I realize I'm going in circles. Let me just implement it and see if it works. If the heuristic is too weak, I'll try alternatives.
+
+Let me also consider: maybe I should use a "linear sum" heuristic where I weight different blocks differently, or use a "pairwise" heuristic that considers interactions between blocks.
+
+Actually, let me try a completely different approach that might be faster:
+
+**Approach: Precompute a solver using the group structure**
+
+Since I know all 27 permutations, I can try to find a sequence of permutations that maps the start state to the target. This is equivalent to finding a word in the generators that maps one element to another.
+
+But the state space is too large for direct computation.
+
+**Alternative: Use the fact that operations are reversible**
+
+Since all operations are reversible, the inverse of any operation is also in the generating set (it's one of the 27 operations, or a composition). Wait, is the inverse of each generator also a generator? Not necessarily - the inverse of a permutation generator might not be one of the 27 given permutations.
+
+Let me check: if perm[p] is a permutation, its inverse perm[p]^{-1} is also a permutation, but it might not be one of the 27. However, perm[p]^{-1} = perm[p]^k for some k (the order of perm[p]). So I can express the inverse as a sequence of the same operation applied multiple times.
+
+For the search, this means that to "undo" operation p, I might need to apply it multiple times (if its order is > 2). This makes the effective branching factor higher.
+
+Let me check the orders of the permutations by computing perm[p]^k for increasing k until I get the identity.
+
+Actually, for the IDA* search, I should include the inverses as additional "operations" to keep the branching factor at 27 (or 54 if I add all inverses). But the problem says only 27 operations are available (IDs 0-26). So I can only use those 27.
+
+Wait, re-reading the problem: "IDs 0 through 26 are available. All 27 operations are fixed reversible position permutations." So the operations are reversible (as permutations), but the inverse of operation p might be a composition of other operations, not a single operation.
+
+For the search, I can only apply operations 0-26. So the branching factor is 27.
+
+OK let me just implement the IDA* approach and hope it's fast enough. Let me also add a timeout mechanism.
+
+Let me also think about whether I should use the "block assignment" (6-valued) representation or the full character representation for the search.
+
+For the search, I need the full character representation because:
+1. The goal check requires exact character match
+2. The heuristic uses the specific character (to determine its target block)
+
+But for cycle detection, I can use a hash of the full state.
+
+Let me write the final implementation:
+
+```python
+import json
+import time
+from collections import deque
+from transformations import apply
+
+def solve(input_data: str) -> str:
+    start_time = time.time()
+    max_time = 30.0
+    
+    input_dict = json.loads(input_data)
+    start_state = input_dict['start_state']
+    target_state = input_dict['target_state']
+    max_time_seconds = input_dict.get('max_time_seconds', 30)
+    if max_time_seconds > 28:
+        max_time = 28  # leave buffer
+    
+    states_examined = 0
+    function_calls = 0
+    
+    TARGET = target_state  # use the provided target
+    
+    if start_state == TARGET:
+        return json.dumps({"solved": True, "solution": [], 
+                          "statistics": {"states_examined": 0, "function_calls": 0}})
+    
+    # Step 1: Learn permutations
+    # Use a probe with 54 distinct characters
+    probe_chars = [chr(65 + i) for i in range(26)] + [chr(97 + i) for i in range(26)] + ['0', '1']
+    probe = ''.join(probe_chars)
+    probe_index = {c: i for i, c in enumerate(probe_chars)}
+    
+    perms = []  # perms[p][i] = j: char at pos i moves to pos j
+    for p in range(27):
+        result = apply(probe, p)
+        function_calls += 1
+        perm = [0] * 54
+        for j in range(54):
+            i = probe_index[result[j]]
+            perm[i] = j
+        perms.append(perm)
+    
+    # Compute inverse permutations
+    inv_perms = []
+    for p in range(27):
+        inv = [0] * 54
+        for i in range(54):
+            inv[perms[p][i]] = i
+        inv_perms.append(inv)
+    
+    # Step 2: Compute dist[i][b] using multi-source BFS
+    dist = [[0]*6 for _ in range(54)]
+    for b in range(6):
+        d = [10000] * 54
+        q = deque()
+        for pos in range(b*9, (b+1)*9):
+            d[pos] = 0
+            q.append(pos)
+        while q:
+            j = q.popleft()
+            for p in range(27):
+                i = inv_perms[p][j]
+                if d[i] > d[j] + 1:
+                    d[i] = d[j] + 1
+                    q.append(i)
+        for i in range(54):
+            dist[i][b] = d[i]
+    
+    # Step 3: Precompute heuristic lookup
+    # For each position i and block value b (0-5), dist[i][b] is the contribution
+    # Heuristic = sum of dist[i][block_of(state[i])] for all i
+    # Precompute for speed: h_table[i][c] = dist[i][ord(c)-ord('A')]
+    # Actually, let's just compute it on the fly with the dist table
+    
+    # Compute max_delta for the heuristic divisor
+    max_delta = 0
+    for p in range(27):
+        for i in range(54):
+            j = perms[p][i]
+            for b in range(6):
+                delta = dist[i][b] - dist[j][b]
+                if delta > max_delta:
+                    max_delta = delta
+    if max_delta == 0:
+        max_delta = 1
+    K_max = 54 * max_delta
+    
+    def get_heuristic(state):
+        total = 0
+        for i in range(54):
+            b = ord(state[i]) - 65  # 'A'=0, 'B'=1, ..., 'F'=5
+            total += dist[i][b]
+        return (total + K_max - 1) // K_max  # ceiling
+    
+    def apply_op_fast(state, p):
+        """Apply operation p to state using precomputed permutation."""
+        # new[j] = state[inv_perms[p][j]] for each j
+        # Equivalently: for each i, new[perms[p][i]] = state[i]
+        result = [''] * 54
+        perm = perms[p]
+        for i in range(54):
+            result[perm[i]] = state[i]
+        return ''.join(result)
+    
+    # Step 4: IDA* search
+    deadline = start_time + max_time
+    
+    def time_up():
+        return time.time() > deadline
+    
+    def dfs(state, depth, forbidden):
+        nonlocal states_examined
+        states_examined += 1
+        if time_up():
+            return None, -1
+        h = get_heuristic(state)
+        if h > depth:
+            return None, h
+        if state == TARGET:
+            return [], None
+        if depth == 0:
+            return None, h
+        min_h = depth + 1
+        new_forbidden = forbidden | {state}
+        for p in range(27):
+            ns = apply_op_fast(state, p)
+            if ns in new_forbidden:
+                continue
+            result, h_val = dfs(ns, depth - 1, new_forbidden)
+            if result is not None:
+                return [p] + result, None
+            if h_val == -1:
+                return None, -1
+            if h_val < min_h:
+                min_h = h_val
+        return None, min_h
+    
+    # Run IDA*
+    solution = None
+    h0 = get_heuristic(start_state)
+    limit = h0
+    
+    while limit <= 100:
+        if time_up():
+            break
+        result, new_limit = dfs(start_state, limit, frozenset())
+        if result is not None:
+            solution = result
+            break
+        if new_limit == -1:
+            break
+        if new_limit <= limit:
+            new_limit = limit + 1
+        limit = new_limit
+    
+    # Verify and return
+    if solution is not None:
+        # Verify using apply
+        test = start_state
+        for p in solution:
+            test = apply(test, p)
+            function_calls += 1
+        if test == TARGET and len(solution) <= 10000:
+            return json.dumps({
+                "solved": True,
+                "solution": solution,
+                "statistics": {"states_examined": states_examined, "function_calls": function_calls}
+            })
+    
+    return json.dumps({
+        "solved": False,
+        "solution": [],
+        "statistics": {"states_examined": states_examined, "function_calls": function_calls}
+    })
+```
+
+Hmm, but I'm worried about performance. The `forbidden` set with frozenset and `|` operator creates new sets at every level, which is O(depth) per node. And the `state` is a 54-char string used as a set element, which requires hashing (O(54)).
+
+For depth 30, the forbidden set has at most 31 elements. The cost of creating `new_forbidden = forbidden | {state}` is O(31) for the set union plus O(54) for hashing. Per node, generating 27 children costs 27 * (O(54) for apply + O(31) for set check) ≈ 27 * 85 ≈ 2300 operations. Plus heuristic O(54). Total per node: ~2400 operations.
+
+In CPython, each operation is maybe 50-100 ns for simple ones, but set operations and string operations are more like 100-500 ns each. So per node: maybe 1-5 μs for the "C-level" operations plus Python overhead of maybe 1-5 μs. Let's say 5-10 μs per node.
+
+If IDA* expands 10^5 nodes: 0.5-1 second. 
+If 10^6 nodes: 5-10 seconds.
+If 10^7 nodes: 50-100 seconds (too slow).
+
+I hope the heuristic is good enough to keep it under 10^6 nodes.
+
+One more optimization: instead of using a set for forbidden, I can use a dictionary that maps state -> depth, and check if the state was seen at a greater depth (which would indicate a cycle). But for IDA*, the standard approach is to just not revisit states on the current path.
+
+Actually, a simpler and faster approach for cycle detection: instead of a set of all states on the path, just track the previous state and skip the operation that would lead back to it. This prevents 2-cycles but not longer cycles. For permutations of order 2, this is sufficient. For higher-order permutations, I might need to track more.
+
+Let me check: what are the orders of the 27 permutations? I can compute this during the learning phase.
+
+If all permutations have order 2 (involutions), then applying the same operation twice gives the identity, and I just need to skip the previous operation.
+
+If some have order 3, I need to skip the last 2 operations.
+
+Let me compute the orders and use that for cycle prevention.
+
+Actually, for the IDA* search, the depth limit already prevents infinite loops (since we can't go deeper than `depth`). The forbidden set prevents revisiting states on the current path, which is important for correctness (without it, we might find a "solution" that includes a cycle). But since the depth limit is at most 30-40, and the state space is finite, the search will terminate.
+
+The main purpose of the forbidden set is to prune the search (avoid exploring the same state twice on the same path). Without it, the search tree has a branching factor of 27 (including backtracking), with it, the branching factor is at most 26 (excluding the operation that leads back to the parent).
+
+Wait, I'm not excluding the parent - I'm excluding ALL states on the path. So the branching factor is at most 27 minus the number of operations that lead to a state already on the path. In the worst case (all 27 lead to path states), branching factor is 0. In the best case (none do), it's 27.
+
+For a 54-position permutation, the probability that a random operation maps to a specific other position is 1/54. So the probability that an operation leads to any of the (depth-1) other path states is about (depth-1)/54. For depth 30, that's about 29/54 ≈ 0.54. So on average, about 14.5 out of 27 operations are "blocked" by the path. Effective branching factor ≈ 12.5.
+
+Without the forbidden set, branching factor is 27. With it, ~12.5. This is a significant difference for depth 30: 27^30 vs 12.5^30.
+
+OK, I'll keep the forbidden set. Let me optimize the implementation:
+
+Instead of `forbidden | {state}` (which creates a new frozenset), I can use a list and check membership linearly (for depth <= 30, linear scan is fast).
+
+Or better: use a regular set and add/remove as I recurse.
+
+Let me rewrite with a mutable set:
+
+```python
+def dfs(state, depth, forbidden_set):
+    nonlocal states_examined
+    states_examined += 1
+    if time_up():
+        return None, -1
+    h = get_heuristic(state)
+    if h > depth:
+        return None, h
+    if state == TARGET:
+        return [], None
+    if depth == 0:
+        return None, h
+    
+    forbidden_set.add(state)
+    min_h = depth + 1
+    for p in range(27):
+        ns = apply_op_fast(state, p)
+        if ns in forbidden_set:
+            continue
+        result, h_val = dfs(ns, depth - 1, forbidden_set)
+        if result is not None:
+            return [p] + result, None
+        if h_val == -1:
+            return None, -1
+        if h_val < min_h:
+            min_h = h_val
+    forbidden_set.remove(state)
+    return None, min_h
+```
+
+This is more efficient since we're modifying a single set rather than creating new ones.
+
+But there's a problem: Python's recursion limit. For depth 30+, I might hit the recursion limit (default 1000). Let me set it higher or use an iterative approach.
+
+Actually, depth 30 is well within the default recursion limit of 1000. So recursion is fine.
+
+Let me also think about whether I should try a different strategy for hard problems (30+ moves). Maybe I should:
+1. First try IDA* with the heuristic
+2. If it's not making progress after a few seconds, try a different approach (e.g., greedy + local search)
+
+For the greedy approach: at each step, pick the operation that minimizes the heuristic. This gives a (potentially suboptimal) solution quickly. Then I can try to improve it.
+
+Actually, let me add a fallback: if IDA* doesn't find a solution within the time limit, try a greedy approach (always pick the operation that most reduces the heuristic). This might find a suboptimal solution (with more than 30 moves) but still valid.
+
+Let me finalize the code. I'll include:
+1. Permutation learning
+2. Distance computation
+3. IDA* with the distance-based heuristic
+4. Fallback to greedy if IDA* times out
+5. Final verification using apply()
+
+One more thought: the problem says "at most 10000 solution moves are allowed". So even a suboptimal solution with up to 10000 moves is acceptable. The scoring prefers fewer moves, but solving is more important.
+
+Let me write the final version:
+
+```python
+import json
+import time
+import sys
+from collections import deque
+from transformations import apply
+
+def solve(input_data: str) -> str:
+    start_time = time.time()
+    
+    input_dict = json.loads(input_data)
+    start_state = input_dict['start_state']
+    target_state = input_dict['target_state']
+    max_time_seconds = input_dict.get('max_time_seconds', 30)
+    time_limit = min(max_time_seconds, 30) - 1  # 1 sec buffer
+    
+    states_examined = 0
+    function_calls = 0
+    
+    TARGET = target_state
+    
+    if start_state == TARGET:
+        return json.dumps({"solved": True, "solution": [],
+                          "statistics": {"states_examined": 0, "function_calls": 0}})
+    
+    # Learn permutations
+    probe_chars = [chr(65+i) for i in range(26)] + [chr(97+i) for i in range(26)] + ['0','1']
+    probe = ''.join(probe_chars)
+    probe_idx = {c:i for i,c in enumerate(probe_chars)}
+    
+    perms = []
+    for p in range(27):
+        result = apply(probe, p)
+        function_calls += 1
+        perm = [0]*54
+        for j in range(54):
+            perm[probe_idx[result[j]]] = j
+        perms.append(perm)
+    
+    # Inverse perms
+    inv_perms = []
+    for p in range(27):
+        inv = [0]*54
+        for i in range(54):
+            inv[perms[p][i]] = i
+        inv_perms.append(inv)
+    
+    # Compute dist[i][b]
+    dist = [[0]*6 for _ in range(54)]
+    for b in range(6):
+        d = [10000]*54
+        q = deque()
+        for pos in range(b*9, (b+1)*9):
+            d[pos] = 0
+            q.append(pos)
+        while q:
+            j = q.popleft()
+            nd = d[j] + 1
+            for p in range(27):
+                i = inv_perms[p][j]
+                if d[i] > nd:
+                    d[i] = nd
+                    q.append(i)
+        for i in range(54):
+            dist[i][b] = d[i]
+    
+    # Max delta for heuristic scaling
+    max_delta = 1
+    for p in range(27):
+        for i in range(54):
+            j = perms[p][i]
+            for b in range(6):
+                d = dist[i][b] - dist[j][b]
+                if d > max_delta:
+                    max_delta = d
+    K_max = 54 * max_delta
+    
+    def heuristic(state):
+        total = 0
+        for i in range(54):
+            total += dist[i][ord(state[i]) - 65]
+        return (total + K_max - 1) // K_max
+    
+    def apply_op(state, p):
+        r = ['']*54
+        perm = perms[p]
+        for i in range(54):
+            r[perm[i]] = state[i]
+        return ''.join(r)
+    
+    deadline = start_time + time_limit
+    
+    def time_up():
+        return time.time() >= deadline
+    
+    # IDA*
+    sys.setrecursionlimit(10000)
+    
+    def dfs(state, depth, forbidden):
+        nonlocal states_examined
+        states_examined += 1
+        if time_up():
+            return None, -1
+        h = heuristic(state)
+        if h > depth:
+            return None, h
+        if state == TARGET:
+            return [], None
+        if depth == 0:
+            return None, h
+        forbidden.add(state)
+        min_h = depth + 1
+        for p in range(27):
+            ns = apply_op(state, p)
+            if ns in forbidden:
+                continue
+            res, hv = dfs(ns, depth-1, forbidden)
+            if res is not None:
+                return [p]+res, None
+            if hv == -1:
+                return None, -1
+            if hv < min_h:
+                min_h = hv
+        forbidden.discard(state)
+        return None, min_h
+    
+    solution = None
+    h0 = heuristic(start_state)
+    limit = h0
+    max_limit = min(100, h0 + 20)  # don't go too far above h0
+    
+    while limit <= max_limit and not time_up():
+        res, new_limit = dfs(start_state, limit, set())
+        if res is not None:
+            solution = res
+            break
+        if new_limit == -1:
+            break
+        limit = max(new_limit, limit + 1)
+    
+    # Fallback: greedy
+    if solution is None and not time_up():
+        solution = []
+        cur = start_state
+        for _ in range(10000):
+            if time_up():
+                solution = None
+                break
+            if cur == TARGET:
+                break
+            best_p = -1
+            best_h = 999999
+            for p in range(27):
+                ns = apply_op(cur, p)
+                hv = heuristic(ns)
+                if hv < best_h:
+                    best_h = hv
+                    best_p = p
+            if best_p == -1 or (solution and best_p == solution[-1] and len(solution) > 100):
+                # Stuck or cycling
+                solution = None
+                break
+            solution.append(best_p)
+            cur = apply_op(cur, best_p)
+    
+    # Verify
+    if solution is not None:
+        test = start_state
+        for p in solution:
+            test = apply(test, p)
+            function_calls += 1
+        if test == TARGET and len(solution) <= 10000:
+            return json.dumps({
+                "solved": True, "solution": solution,
+                "statistics": {"states_examined": states_examined, "function_calls": function_calls}
+            })
+    
+    return json.dumps({
+        "solved": False, "solution": [],
+        "statistics": {"states_examined": states_examined, "function_calls": function_calls}
+    })
+```
+
+Wait, I have a concern about the greedy fallback. If the heuristic has local minima, the greedy approach might get stuck. Let me add a more sophisticated fallback: greedy with random restarts or simulated annealing.
+
+Actually, let me think about this differently. The IDA* should find the optimal solution if the heuristic is admissible. The issue is whether it's fast enough. If it's not fast enough, the greedy fallback might still find a solution (just not optimal).
+
+But the greedy fallback as written might get stuck in a local minimum. Let me add a "random walk" component: if the heuristic doesn't improve for several steps, try a random move.
+
+Actually, for the scoring, what matters is:
+1. Solved (yes/no)
+2. Number of moves (fewer is better)
+
+So even a suboptimal solution is better than no solution. Let me make the fallback more robust.
+
+Let me also reconsider: maybe I should try a different search strategy. What about A* (not IDA*)? A* with a priority queue might be faster in practice because it doesn't re-expand nodes.
+
+For A*:
+- Use a priority queue keyed by f = g + h
+- Use a "best_g" dictionary to avoid re-expanding nodes
+- Stop when the goal is popped
+
+The memory usage is the main concern. For a 30-move problem, the number of nodes in the open list might be large. But with a good heuristic, it should be manageable.
+
+Let me implement both IDA* and A* and use whichever finishes first (with a time check).
+
+Actually, let me just go with IDA* first and add the greedy fallback. If the hidden tests show it's not working well, I can iterate.
+
+One more optimization: instead of computing the heuristic from scratch at every node, I can incrementally update it. When I apply operation p to state s to get state s', the change in total_distance is:
+sum over i of (dist[perm[p][i]][block_of(s[i])] - dist[i][block_of(s[i])])
+
+This is the "progress" of operation p. I can precompute for each operation p and each position i and each block b: progress[p][i][b] = dist[perm[p][i]][b] - dist[i][b].
+
+Then the change in total_distance when applying p to state s is:
+sum over i of progress[p][i][block_of(s[i])]
+
+And the new total_distance = old_total_distance + this change.
+
+This saves recomputing the sum from scratch. But in Python, the savings might be marginal since it's still 54 additions either way.
+
+Let me just go with the straightforward implementation and see if it's fast enough.
+
+Actually, I just realized there might be an issue with my heuristic. Let me double-check admissibility.
+
+h(state) = ceil(total_distance(state) / K_max)
+
+where total_distance(state) = sum_i dist[i][block_of(state[i])]
+and K_max = 54 * max_delta, where max_delta = max_{p,i,b} (dist[i][b] - dist[perm[p][i]][b])
+
+Claim: h is admissible.
+
+Proof: Consider the optimal solution from state s to goal, with L moves. Let s_0 = s, s_1, ..., s_L = goal.
+total_distance(s_0) - total_distance(s_L) = sum over t=0 to L-1 of (total_distance(s_t) - total_distance(s_{t+1}))
+
+For each step t, the operation p_t maps s_t to s_{t+1}. The change in total_distance is:
+total_distance(s_t) - total_distance(s_{t+1}) = sum_i (dist[i][b_t(i)] - dist[perm[p_t][i]][b_t(i)])
+where b_t(i) = block_of(s_t[i]).
+
+Each term dist[i][b_t(i)] - dist[perm[p_t][i]][b_t(i)] <= max_delta (by definition of max_delta).
+So the sum <= 54 * max_delta = K_max.
+
+Therefore: total_distance(s_0) - total_distance(s_L) <= L * K_max
+Since total_distance(s_L) = 0 (goal state), total_distance(s_0) <= L * K_max.
+Thus L >= total_distance(s_0) / K_max.
+And h(s_0) = ceil(total_distance(s_0) / K_max) <= L.
+
+Wait, ceil(x) <= L iff x <= L (since L is an integer). And total_distance(s_0) / K_max <= L. So ceil(total_distance(s_0) / K_max) <= L. ✓
+
+Great, the heuristic is admissible.
+
+Now, is it "consistent" (triangle inequality)? h(s) <= c(s,s') + h(s') where c(s,s') = 1 (cost of one move).
+h(s) - h(s') = ceil(total(s)/K_max) - ceil(total(s')/K_max)
+This is at most ceil((total(s) - total(s'))/K_max) + 1 (due to ceiling effects)
+= ceil(min(54*max_delta, ...)/K_max) + 1
+Hmm, this is getting messy. Let me not worry about consistency and just use admissibility (IDA* works with admissible heuristics, just might expand some nodes multiple times across iterations).
+
+OK, I think my implementation is correct. Let me finalize it with some additional optimizations and the greedy fallback.
+
+Let me also think about edge cases:
+- What if max_delta = 0? This means no operation changes any dist value, which would mean all operations preserve block membership. In that case, the problem is unsolvable (or already solved). But since the problem guarantees solvability, max_delta > 0.
+- What if the start state is unreachable? The problem says "any reachable 54-character state", so we can assume reachability.
+
+Let me write the final clean version. I'll also add some debugging/timeout handling.
+
+Actually, one more thought: the `forbidden` set in the DFS might be expensive for deep searches. Each node adds itself to the set and removes it on return. The set operations are O(1) amortized, but the hashing of 54-char strings is O(54). For 27 children per node, that's 27 * O(54) = O(1458) for the hash checks. This is probably fine.
+
+Let me also consider: should I sort the operations by how much they reduce the heuristic? This might find the solution faster (if a good move is tried first). But it adds overhead to each node. Let me skip this optimization for now.
+
+Final code:
+
+```python
+import json
+import time
+import sys
+from collections import deque
+from transformations import apply
+
+def solve(input_data: str) -> str:
+    start_time = time.time()
+    
+    input_dict = json.loads(input_data)
+    start_state = input_dict['start_state']
+    target_state = input_dict['target_state']
+    max_time_seconds = input_dict.get('max_time_seconds', 30)
+    time_limit = min(max_time_seconds, 30.0) - 1.5  # buffer
+    
+    states_examined = 0
+    function_calls = 0
+    TARGET = target_state
+    
+    if start_state == TARGET:
+        return json.dumps({"solved": True, "solution": [],
+                          "statistics": {"states_examined": 0, "function_calls": 0}})
+    
+    # Learn permutations using probe with 54 distinct chars
+    probe = ''.join(chr(65+i) for i in range(26)) + ''.join(chr(97+i) for i in range(26)) + '01'
+    pidx = {c:i for i,c in enumerate(probe)}
+    
+    perms = []
+    for p in range(27):
+        r = apply(probe, p)
+        function_calls += 1
+        perm = [0]*54
+        for j in range(54):
+            perm[pidx[r[j]]] = j
+        perms.append(perm)
+    
+    # Inverse permutations
+    inv_perms = []
+    for p in range(27):
+        inv = [0]*54
+        for i in range(54):
+            inv[perms[p][i]] = i
+        inv_perms.append(inv)
+    
+    # Multi-source BFS for dist[i][b]
+    dist = [[0]*6 for _ in range(54)]
+    for b in range(6):
+        d = [9999]*54
+        q = deque(range(b*9, (b+1)*9))
+        for pos in range(b*9, (b+1)*9):
+            d[pos] = 0
+        while q:
+            j = q.popleft()
+            nd = d[j] + 1
+            for p in range(27):
+                i = inv_perms[p][j]
+                if d[i] > nd:
+                    d[i] = nd
+                    q.append(i)
+        for i in range(54):
+            dist[i][b] = d[i]
+    
+    # Heuristic scaling factor
+    max_delta = 1
+    for p in range(27):
+        for i in range(54):
+            j = perms[p][i]
+            for b in range(6):
+                d = dist[i][b] - dist[j][b]
+                if d > max_delta:
+                    max_delta = d
+    K = 54 * max_delta
+    
+    def heuristic(s):
+        t = 0
+        for i in range(54):
+            t += dist[i][ord(s[i])-65]
+        return (t + K - 1) // K
+    
+    def apply_op(s, p):
+        r = list(s)
+        # Actually need to create new string
+        # r[perm[i]] = s[i] for all i
+        out = ['']*54
+        perm = perms[p]
+        for i in range(54):
+            out[perm[i]] = s[i]
+        return ''.join(out)
+    
+    deadline = start_time + time_limit
+    def t_up():
+        return time.time() >= deadline
+    
+    sys.setrecursionlimit(10000)
+    
+    def dfs(s, depth, forbidden):
+        nonlocal states_examined
+        states_examined += 1
+        if t_up():
+            return None, -1
+        h = heuristic(s)
+        if h > depth:
+            return None, h
+        if s == TARGET:
+            return [], None
+        if depth == 0:
+            return None, h
+        forbidden.add(s)
+        min_h = depth + 1
+        for p in range(27):
+            ns = apply_op(s, p)
+            if ns in forbidden:
+                continue
+            res, hv = dfs(ns, depth-1, forbidden)
+            if res is not None:
+                return [p]+res, None
+            if hv == -1:
+                return None, -1
+            if hv < min_h:
+                min_h = hv
+        forbidden.discard(s)
+        return None, min_h
+    
+    # IDA*
+    solution = None
+    h0 = heuristic(start_state)
+    limit = h0
+    
+    while limit <= 80 and not t_up():
+        res, nl = dfs(start_state, limit, set())
+        if res is not None:
+            solution = res
+            break
+        if nl == -1:
+            break
+        limit = max(nl, limit + 1)
+    
+    # Greedy fallback
+    if solution is None and not t_up():
+        sol = []
+        cur = start_state
+        stuck = 0
+        for _ in range(min(10000, max(1, int((deadline - time.time()) * 200)))):
+            if t_up():
+                sol = None
+                break
+            if cur == TARGET:
+                break
+            best_p, best_h = -1, 999999
+            for p in range(27):
+                ns = apply_op(cur, p)
+                hv = heuristic(ns)
+                if hv < best_h or (hv == best_h and (best_p == -1 or p < best_p)):
+                    best_h = hv
+                    best_p = p
+            if best_p == -1:
+                sol = None
+                break
+            if sol and best_p == sol[-1] and best_h == heuristic(cur):
+                stuck += 1
+                if stuck > 50:
+                    sol = None
+                    break
+            else:
+                stuck = 0
+            sol.append(best_p)
+            cur = apply_op(cur, best_p)
+        if cur == TARGET and sol:
+            solution = sol
+    
+    # Verify with apply
+    if solution:
+        t = start_state
+        for p in solution:
+            t = apply(t, p)
+            function_calls += 1
+        if t == TARGET and len(solution) <= 10000:
+            return json.dumps({"solved": True, "solution": solution,
+                             "statistics": {"states_examined": states_examined,
+                                          "function_calls": function_calls}})
+    
+    return json.dumps({"solved": False, "solution": [],
+                      "statistics": {"states_examined": states_examined,
+                                   "function_calls": function_calls}})
+```
+
+Hmm wait, I realize there's a potential issue with the greedy fallback: it might find a solution that's valid but very long (close to 10000 moves). The scoring penalizes long solutions. But it's still better than not solving.
+
+Also, I should double-check: the greedy approach uses `apply_op` (my fast version) for the search, but the final verification uses `apply`. If my permutation learning is correct, these should give the same result. If there's a bug in my permutation learning, the verification will fail and I'll return unsolved.
+
+Let me also add a check: after learning the permutations, verify that apply_op(start_state, p) == apply(start_state, p) for a few random operations. If they don't match, there's a bug in my permutation learning.
+
+Actually, that would cost 27 more apply calls (one per operation), which might eat into the time budget. Let me just verify one or two.
+
+Let me also think about whether the heuristic might be too weak. If max_delta is large (say 5 or more), then K = 54 * 5 = 270, and h = total_distance / 270. For a 30-move scramble, total_distance might be around 30 * 54 * avg_progress_per_char. If avg_progress_per_char = 1, total_distance = 1620, h = 6. That's a very weak heuristic - IDA* would need to search to depth 30 with a lower bound of 6, which means it would explore almost the entire tree.
+
+To mitigate this, I could use a tighter bound on K. Instead of 54 * max_delta (which assumes all 54 characters make maximum progress simultaneously), I could use a tighter bound.
+
+Actually, the tightest admissible bound is: K(state) = max over p of (sum_i max(0, dist[i][b_i] - dist[perm[p][i]][b_i])) where b_i = block_of(state[i]). This is the actual maximum progress for the specific state.
+
+But computing this at every node is O(27 * 54) = O(1458), which is the same cost as generating the 27 children. So it doesn't add much overhead.
+
+Let me use this tighter heuristic:
+h(state) = total_distance(state) / K(state)
+
+where K(state) = max_p sum_i max(0, dist[i][b_i] - dist[perm[p][i]][b_i])
+
+If K(state) = 0, the state is a local minimum for this heuristic (no single operation makes progress). In that case, h = infinity (or a large number), and the node is pruned.
+
+Wait, but if K(state) = 0 and state != goal, the node is NOT a dead end (a sequence of operations might still make progress). So pruning it would make the heuristic inadmissible!
+
+The issue: K(state) = 0 means no SINGLE operation makes progress in terms of this distance metric. But a SEQUENCE of operations might. So the true optimal cost from this state is > 0, but my heuristic says infinity. This makes the heuristic inadmissible (it overestimates).
+
+To fix this, I should use a global upper bound on K (not state-dependent):
+K_global = max over ALL states s and ALL operations p of K(s, p)
+
+This is hard to compute exactly. But I can bound it: K_global <= 54 * max_delta (my original bound).
+
+So I'm back to h(state) = total_distance(state) / (54 * max_delta).
+
+Alternatively, I can use h(state) = total_distance(state) / K(state) when K(state) > 0, and h(state) = 1 when K(state) = 0. This is admissible because:
+- If K(state) > 0: h = total/K <= total/K_global (since K(state) <= K_global)... wait no, K(state) <= K_global means total/K(state) >= total/K_global. So h(state) = total/K(state) >= total/K_global. This means h is LARGER than my original bound, and might not be admissible!
+
+Ugh, I'm confusing myself. Let me be very careful:
+
+Admissibility requires: h(n) <= h*(n) for all n.
+
+h*(n) = true optimal cost from n to goal.
+
+We know: total_distance(n) <= h*(n) * K_max (where K_max = 54 * max_delta)
+Therefore: total_distance(n) / K_max <= h*(n)
+So h1(n) = ceil(total_distance(n) / K_max) is admissible. ✓
+
+Now, K(n) = max_p progress(n, p) where progress(n, p) = sum_i max(0, dist[i][b_i] - dist[perm[p][i]][b_i]).
+
+We know: total_distance(n) <= h*(n) * K_max (using the global bound)
+We also know: total_distance(n) - total_distance(n') <= K(n) for any successor n' (since the progress of the specific operation used is at most K(n))
+
+Wait, that's not quite right either. total_distance(n) - total_distance(n') = sum_i (dist[i][b_i] - dist[perm[p][i]][b_i]) for the specific operation p used. This sum can be negative (some characters might move "away"). So total_distance(n) - total_distance(n') <= sum_i max(0, ...) = progress(n, p) <= K(n).
+
+Therefore: total_distance(n) <= total_distance(n') + K(n)
+By induction: total_distance(n) <= h*(n) * K_max (using the global bound at each step)
+
+So the global bound K_max = 54 * max_delta is the safe choice. Using K(n) instead would give a LARGER heuristic value (since K(n) <= K_max, so total/K(n) >= total/K_max), which might be inadmissible.
+
+Wait: if K(n) <= K_max, then total/K(n) >= total/K_max. So h_using_Kn = total/K(n) >= total/K_max = h_admissible. This means h_using_Kn might overestimate, making it inadmissible!
+
+So I must use the global bound K_max. My original heuristic h = ceil(total / K_max) is the correct admissible one.
+
+OK so the heuristic strength depends on how small K_max is relative to the actual progress per step. If max_delta is small (1-2), K_max is 54-108, and the heuristic is reasonably strong. If max_delta is large (5+), K_max is 270+, and the heuristic is weak.
+
+Let me think about what max_delta actually is. dist[i][b] is the minimum number of operations to get from position i to block b. The graph has 54 nodes and 27 edges per node. The diameter of this graph (maximum dist value) determines the range of dist values.
+
+For a "well-connected" graph (27 edges per node on 54 nodes), the diameter is typically small (3-5). So dist values range from 0 to maybe 4-5.
+
+max_delta = max_{p,i,b} (dist[i][b] - dist[perm[p][i]][b])
+
+This is the maximum "single-step change" in the dist value. If the graph is well-connected, a single step (one operation) can change the dist value by at most 1 (triangle inequality: dist[i][b] <= 1 + dist[perm[p][i]][b], so dist[i][b] - dist[perm[p][i]][b] <= 1).
+
+Wait! By the triangle inequality for shortest paths: dist[i][b] <= 1 + dist[perm[p][i]][b] (since I can go from i to perm[p][i] in 1 step, then from there to block b in dist[perm[p][i]][b] steps). Therefore: dist[i][b] - dist[perm[p][i]][b] <= 1.
+
+So max_delta <= 1! This means K_max = 54 * 1 = 54.
+
+And h(state) = ceil(total_distance(state) / 54).
+
+For a 30-move scramble, what's total_distance? Each move changes total_distance by at most 54 (in absolute value, since each of the 54 characters changes its dist by at most 1). After 30 moves, total_distance at the start is at most 30 * 54 = 1620 (if each move makes maximum "negative" progress, i.e., moves away from goal).
+
+So h(start) = ceil(1620 / 54) = 30. 
+
+And for intermediate states, h will be proportional to the remaining distance. This is essentially a "Manhattan distance" type heuristic scaled by 54.
+
+This is actually a very good heuristic! It's essentially the same as the "misplaced count" heuristic but more refined (using the actual shortest-path distance rather than just 0/1).
+
+Wait, let me double-check the triangle inequality argument. dist[i][b] is the shortest path distance from node i to the set of nodes in block b, in the graph where edges are the 27 operations.
+
+By the triangle inequality: dist[i][b] <= dist[i][perm[p][i]] + dist[perm[p][i]][b] = 1 + dist[perm[p][i]][b]
+(Here, dist[i][perm[p][i]] = 1 since there's an edge from i to perm[p][i].)
+
+So dist[i][b] - dist[perm[p][i]][b] <= 1. ✓
+
+Similarly: dist[perm[p][i]][b] - dist[i][b] <= 1 (by applying the same argument in reverse, since the graph is undirected... wait, is it undirected?)
+
+The graph is directed: from node i, I can go to perm[p][i] for each p. The reverse edge (from perm[p][i] back to i) exists if and only if there's an operation q such that perm[q][perm[p][i]] = i, i.e., perm[q] = perm[p]^{-1}.
+
+Since the 27 operations might not include all inverses, the graph might be directed! In that case, the triangle inequality still holds for the directed shortest path: dist[i][b] <= 1 + dist[perm[p][i]][b] (forward direction). But the reverse inequality dist[perm[p][i]][b] <= 1 + dist[i][b] might NOT hold.
+
+So max_delta could be > 1 if the graph is directed and some "backward" jumps are large.
+
+Hmm, but wait. The BFS I'm doing uses the INVERSE permutations. Let me re-examine.
+
+I defined dist[i][b] = minimum number of operations to move a character FROM position i TO any position in block b.
+
+To compute this, I do BFS from all nodes in block b, following INVERSE edges. The inverse edge from j goes to inv_perms[p][j] for each p. This means: if applying operation p moves a character from i to j (perm[p][i] = j), then the inverse edge from j goes to i.
+
+So in the BFS graph, there's an edge from j to i (cost 1) whenever perm[p][i] = j for some p. This is the reverse of the forward graph.
+
+In this BFS graph (reverse graph), the triangle inequality gives: dist[i][b] <= 1 + dist[j][b] where j = perm[p][i] (forward). Wait, I need to be more careful.
+
+In the BFS (reverse) graph: there's an edge from j to i (cost 1) iff there exists p with perm[p][i] = j.
+So dist[i][b] (in the reverse graph, which equals the forward distance I want) satisfies:
+dist[i][b] <= 1 + dist[j][b] where j is any predecessor of i in the reverse graph.
+Predecessors of i in the reverse graph: nodes j such that there's an edge j -> i in the reverse graph, i.e., perm[p][i] = j for some p. Wait, I'm confusing myself.
+
+Let me redefine clearly:
+- Forward graph: edge i -> perm[p][i] for each p. (Applying operation p moves char from i to perm[p][i].)
+- I want: dist_forward[i][b] = min ops to go from i to block b in the forward graph.
+- To compute this, I do BFS in the REVERSE graph from block b.
+- Reverse graph: edge j -> i for each forward edge i -> j. So edge perm[p][i] -> i for each p, i.
+- Equivalently: for each node j and each p, there's an edge j -> inv_perms[p][j] in the reverse graph.
+
+In the reverse graph, the BFS distance from block b to node i equals the forward graph distance from i to block b.
+
+Now, in the reverse graph: from node j, I can go to inv_perms[p][j] for each p.
+The BFS distance satisfies: dist[i][b] <= 1 + dist[inv_perms[p][i]][b] for each p.
+(inv_perms[p][i] is a predecessor of i in the reverse graph, since there's an edge inv_perms[p][i] -> i.)
+
+Wait, I need to be more careful. In the reverse graph, there's an edge from j to inv_perms[p][j] for each p. So from node i, I can go to inv_perms[p][i] for each p.
+
+The BFS gives: dist[i][b] = min over all paths from i to block b in the reverse graph.
+By the triangle inequality: dist[i][b] <= 1 + dist[inv_perms[p][i]][b] for each p.
+
+This means: dist[i][b] - dist[inv_perms[p][i]][b] <= 1.
+
+Now, inv_perms[p][i] is the position that maps TO i under operation p. I.e., perm[p][inv_perms[p][i]] = i.
+
+So: dist[i][b] - dist[perm^{-1}[p][i]][b] <= 1.
+
+Let me rename: let j = perm^{-1}[p][i], so perm[p][j] = i. Then: dist[i][b] - dist[j][b] <= 1.
+
+This is exactly: for the forward operation p, a character at position j moves to position i = perm[p][j]. The change in dist is dist[i][b] - dist[j][b] <= 1.
+
+So the maximum positive change in dist for any single operation is at most 1. Therefore max_delta = 1, and K_max = 54.
+
+This means my heuristic h = ceil(total_distance / 54) is admissible and should be reasonably strong.
+
+For a 30-move scramble, h(start) ≈ 30 (as computed earlier). IDA* will start at depth 30 and hopefully find the solution quickly.
+
+The number of nodes expanded by IDA* depends on how "focused" the heuristic is. If the heuristic perfectly estimates the remaining cost, IDA* expands only the nodes on the optimal path (30 nodes). In practice, it expands more, but hopefully not too many.
+
+I'm fairly confident this will work. Let me finalize the code.
+
+One more thing: I should handle the case where the BFS doesn't reach all nodes (i.e., some positions are unreachable from a given block). In that case, dist[i][b] = 9999 (infinity). This would mean the problem is unsolvable, but the problem guarantees reachability.
+
+Let me add a check: if any dist[i][b] = 9999, the problem might be unsolvable (or my permutation learning is wrong). In that case, fall back to greedy.
+
+OK, let me write the final clean version now. I'll keep it as simple and robust as possible.
+
+Actually, I want to reconsider one thing: the time spent learning permutations. 27 apply calls might take 1-5

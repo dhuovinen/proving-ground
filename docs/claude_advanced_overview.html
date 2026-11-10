@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude_Advanced Solver Overview</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f6f7f9;
+    --ink: #1c1f24;
+    --ink-2: #4a505a;
+    --ink-3: #6b717c;
+    --rule: #dde0e5;
+    --accent: #2f5bd3;
+    --oracle: #0f7a6c;
+    --oracle-soft: #e3f3f0;
+    --model: #4b4fc4;
+    --model-soft: #ebebfa;
+    --decision: #9a6200;
+    --decision-soft: #fbf1df;
+    --ring-a: #2f5bd3;
+    --ring-c: #b0428a;
+    --hit: #c2410c;
+    --code-bg: #eef0f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171b; --surface: #1d2026; --ink: #e8eaee; --ink-2: #b6bbc4; --ink-3: #8d939e;
+      --rule: #343841; --accent: #8aa8ff; --oracle: #4cc3b1; --oracle-soft: #183530;
+      --model: #a3a6ff; --model-soft: #25264a; --decision: #e7b25a; --decision-soft: #3a2d14;
+      --ring-a: #8aa8ff; --ring-c: #e58ac4; --hit: #fb8c4a; --code-bg: #262a31;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15171b; --surface: #1d2026; --ink: #e8eaee; --ink-2: #b6bbc4; --ink-3: #8d939e;
+    --rule: #343841; --accent: #8aa8ff; --oracle: #4cc3b1; --oracle-soft: #183530;
+    --model: #a3a6ff; --model-soft: #25264a; --decision: #e7b25a; --decision-soft: #3a2d14;
+    --ring-a: #8aa8ff; --ring-c: #e58ac4; --hit: #fb8c4a; --code-bg: #262a31;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 Charter, "Iowan Old Style", Georgia, "Times New Roman", serif;
+  }
+  .page { max-width: 820px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1, h2, h3, .tabs, .stats, .meta, table, figcaption, .eyebrow, .toolbar, .callout-title {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  h1 { font-size: 30px; line-height: 1.2; margin: 4px 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 22px; margin: 40px 0 8px; padding-top: 12px; border-top: 2px solid var(--ink); }
+  h3 { font-size: 17px; margin: 26px 0 4px; }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 0 0 12px; padding-left: 22px; }
+  li { margin: 0 0 6px; }
+  code { overflow-wrap: anywhere; font: 0.86em/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg); padding: 1px 4px; border-radius: 3px; }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+  .lede { font-size: 18px; color: var(--ink-2); }
+  .meta { font-size: 13px; color: var(--ink-3); margin-bottom: 20px; }
+  .meta span + span::before { content: "·"; margin: 0 8px; }
+  .level-tag { display: inline-block; font: 600 11px/1 -apple-system, Helvetica, Arial, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 8px; border-radius: 4px; background: var(--surface); color: var(--ink-2); border: 1px solid var(--rule); vertical-align: middle; margin-left: 8px; }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); margin: 24px 0 8px; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button {
+    font: 600 14px/1 inherit; font-family: inherit; color: var(--ink-2); background: none; border: 0;
+    padding: 12px 14px; border-bottom: 3px solid transparent; cursor: pointer; margin-bottom: -1px;
+  }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .tabs button:focus-visible, .print-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .print-btn { font: 600 13px/1 inherit; font-family: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 12px; cursor: pointer; margin-bottom: 8px; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 20px 0 8px; }
+  .stat { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; }
+  .stat b { display: block; font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12.5px; color: var(--ink-3); line-height: 1.35; display: block; margin-top: 4px; }
+
+  .steps { counter-reset: step; list-style: none; padding: 0; }
+  .steps > li { counter-increment: step; position: relative; padding-left: 40px; margin-bottom: 14px; break-inside: avoid; }
+  .steps > li::before {
+    content: counter(step); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--ink); color: var(--bg); font: 700 13px/26px -apple-system, Helvetica, Arial, sans-serif; text-align: center;
+  }
+  .callout { border-left: 4px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 16px 0; break-inside: avoid; }
+  .callout-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .math { font-style: italic; white-space: nowrap; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin: 8px 0 4px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+  th { font-weight: 600; color: var(--ink-2); border-bottom: 1.5px solid var(--ink-2); }
+  td.num, th.num { text-align: right; }
+  tr.hidden-row td:first-child { font-weight: 600; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--rule); color: var(--ink-2); }
+  .pill.scored { border-color: var(--accent); color: var(--accent); }
+  tfoot td { font-weight: 700; border-bottom: 0; border-top: 1.5px solid var(--ink-2); }
+  .table-wrap { overflow-x: auto; }
+  .note { font-size: 13px; color: var(--ink-3); }
+
+  figure { margin: 20px 0 28px; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { font-size: 13px; color: var(--ink-2); margin-top: 10px; line-height: 1.5; }
+  figcaption b { color: var(--ink); }
+
+  /* SVG styling via tokens so the diagrams follow the theme */
+  .d-text { fill: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .d-title { font-size: 15px; font-weight: 700; }
+  .d-detail { font-size: 12.5px; fill: var(--ink-2); }
+  .d-small { font-size: 12px; fill: var(--ink-3); }
+  .d-label { font-size: 12px; font-weight: 600; fill: var(--ink-2); }
+  .d-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; fill: var(--ink); }
+  .box-oracle { fill: var(--oracle-soft); stroke: var(--oracle); stroke-width: 1.5; }
+  .box-model { fill: var(--model-soft); stroke: var(--model); stroke-width: 1.5; }
+  .box-plain { fill: var(--surface); stroke: var(--rule); stroke-width: 1.5; }
+  .box-decision { fill: var(--decision-soft); stroke: var(--decision); stroke-width: 1.5; }
+  .stripe-oracle { fill: var(--oracle); }
+  .stripe-model { fill: var(--model); }
+  .arrow { stroke: var(--ink-2); stroke-width: 2; fill: none; }
+  .arrow-head { fill: var(--ink-2); }
+  .ring-a { fill: var(--ring-a); stroke: var(--ring-a); }
+  .ring-c { fill: var(--ring-c); stroke: var(--ring-c); }
+  .ring-edge-a { fill: none; stroke: var(--ring-a); stroke-width: 1.5; }
+  .ring-edge-c { fill: none; stroke: var(--ring-c); stroke-width: 1.5; }
+  .hit { fill: var(--hit); stroke: var(--bg); stroke-width: 2; }
+  .hit-line { stroke: var(--hit); stroke-width: 2.5; fill: none; }
+  .path-a { stroke: var(--ring-a); stroke-width: 2.5; fill: none; }
+  .path-c { stroke: var(--ring-c); stroke-width: 2.5; fill: none; stroke-dasharray: 6 4; }
+  .node { fill: var(--bg); stroke-width: 2.5; }
+  .node-a { stroke: var(--ring-a); }
+  .node-c { stroke: var(--ring-c); }
+  .fill-a { fill: var(--ring-a); }
+  .fill-c { fill: var(--ring-c); }
+  .fill-hit { fill: var(--hit); }
+
+  #mitm .d-text:not(.d-mono) { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+
+  .print-only { display: none; }
+
+  @media (max-width: 640px) {
+    h1 { font-size: 25px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tabs button { padding: 12px 10px; }
+  }
+
+  @media print {
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+      --bg: #ffffff; --surface: #f4f5f7; --ink: #111317; --ink-2: #3c414a; --ink-3: #5d636d; --rule: #cfd3d9;
+      --accent: #2349b8; --oracle: #0b6b5e; --oracle-soft: #e3f3f0; --model: #3f43b3; --model-soft: #ebebfa;
+      --decision: #8a5800; --decision-soft: #fbf1df; --ring-a: #2349b8; --ring-c: #a3357c; --hit: #b8390a; --code-bg: #eef0f3;
+    }
+    @page { size: letter; margin: 0.65in 0.7in; }
+    body { font-size: 10.5pt; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .page { max-width: none; padding: 0; }
+    .toolbar { display: none; }
+    [role="tabpanel"] { display: block !important; }
+    #panel-diagrams { break-before: page; }
+    .print-only { display: block; }
+    h2 { break-after: avoid; margin-top: 28px; }
+    h3 { break-after: avoid; }
+    .h2-newpage { break-before: page; border-top: 2px solid var(--ink); margin-top: 0; }
+    .stat { border-color: var(--rule); }
+    .table-wrap { overflow: visible; }
+    #panel-diagrams figure svg { width: auto; max-width: 100%; margin: 0 auto; }
+    #pipeline { max-height: 6.9in; }
+    #mitm { max-height: 3.2in; }
+    #panel-diagrams h3 { margin-top: 16px; }
+    td, th { padding: 4px 8px; }
+    #panel-diagrams figure { margin: 12px 0 18px; }
+    table { font-size: 9pt; }
+    tr { break-inside: avoid; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="eyebrow">Algorithm 54 · Candidate version #3</div>
+  <h1>Claude_Advanced: how the solver works</h1>
+  <div class="meta">
+    <span>Written by Anthropic Opus 5.5</span><span>Created 31 Oct 2026</span><span>Benchmarked 2 Nov 2026 on engine 2.0-27</span>
+  </div>
+  <p class="lede">A general solver for a hidden permutation puzzle. It measures what each move does, builds an exact model, solves the puzzle one piece at a time and checks every answer against the real service before reporting it.</p>
+
+  <div class="toolbar">
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
+      <button role="tab" id="tab-diagrams" aria-controls="panel-diagrams" aria-selected="false" tabindex="-1">Diagrams</button>
+    </div>
+    <button class="print-btn" type="button" onclick="window.print()">Print / save as PDF</button>
+  </div>
+
+  <!-- ===================================================== OVERVIEW -->
+  <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+
+    <div class="stats">
+      <div class="stat"><b>20 / 20</b><span>benchmark problems solved</span></div>
+      <div class="stat"><b>1,063</b><span>moves in total across all 20 solutions</span></div>
+      <div class="stat"><b>31.1 s</b><span>total time; slowest problem 3.12 s of a 30 s limit</span></div>
+      <div class="stat"><b>10 / 10</b><span>scored (hidden) problems, 573 moves. The best Qwen climb solved 5 / 10.</span></div>
+    </div>
+    <p class="note">The source code is in <code>.runtime/candidate_versions/c2520c660d6d4943aa4d3f55a1978e43.py</code>. All results are from the benchmark run of 2 Nov 2026.</p>
+
+    <h2>The problem <span class="level-tag">Everyone</span></h2>
+    <p>The solver receives a string of 54 letters, nine each of A to F. Think of a Rubik's cube with its colors replaced by letters. It also has 27 numbered moves (0 to 26). It can ask a remote service to apply any move to any string, but it is never told what the moves do, and nothing says the puzzle is a cube. Its job is to return a list of moves that turns the start string into the target string within 30 seconds. Problems are scored first by how many are solved, then by the total number of moves, so shorter answers are better.</p>
+
+    <!-- ---------------------------------------------- HIGH SCHOOL -->
+    <h2>How it works, simply <span class="level-tag">High school level</span></h2>
+
+    <ol class="steps">
+      <li><b>Work out what each button does.</b> The program writes three test strings, designed so every one of the 54 positions has its own unique "fingerprint" across them. It presses each of the 27 buttons once on each test string and watches where each fingerprint lands. That tells it exactly where each button sends every letter. This takes 81 button presses, and after that it never has to guess.</li>
+      <li><b>Find the pieces.</b> Some letters always travel together, like the three stickers on a corner of a cube or the two on an edge. The program finds these groups by itself, by noticing which positions never get separated. These groups are the <em>pieces</em>.</li>
+      <li><b>Make a cheat sheet.</b> Using only its model, with no button presses, it lists every arrangement it can reach in 4 presses or fewer (about 230,000 of them) along with the shortest way to reach each one.</li>
+      <li><b>Solve one piece at a time.</b> Over and over, it looks for the shortest sequence (up to 7 presses) that puts at least one more piece in place without disturbing the pieces already placed. To keep this fast, it searches from both ends at once and meets in the middle.</li>
+      <li><b>Fix the hard leftovers.</b> Near the end, almost any move would wreck finished work. So it uses a classic puzzle trick: do A, do B, undo A, undo B. Most of that cancels out, and only a few pieces end up moved. It also spots an "odd swap" situation that this trick can never fix, and handles that first with a special short sequence.</li>
+      <li><b>Tidy up and check.</b> It deletes wasted moves, such as a press followed right away by its undo. Then it replays the whole answer on the real service and reports success only if the puzzle really ends up solved.</li>
+    </ol>
+
+    <div class="callout">
+      <div class="callout-title">Why it works well, and where it falls short</div>
+      <p style="margin:0">It never guesses and never assumes the puzzle is a cube: it measures, builds an exact model and checks its own answer. Its weakness is answer length. It is <em>greedy</em>: it takes the quickest small win every round, the way a beginner solves a cube layer by layer. So a puzzle scrambled with 5 moves can get a 50-move answer.</p>
+    </div>
+
+    <!-- ---------------------------------------------- UNIVERSITY -->
+    <h2 class="h2-newpage">How it works, in depth <span class="level-tag">University level · CS / math</span></h2>
+
+    <h3>The formal setting</h3>
+    <p>Each move is a permutation of the 54 positions, so the 27 moves generate a permutation group <span class="math">G</span> acting on 54 points. A state is a coloring with nine copies of each of six symbols. Solving means finding a word in the generators whose permutation sends the start coloring to the target coloring. The real difficulty is that many permutations produce the same coloring, so the coloring problem must first be turned into a single exact target permutation (the <em>lift</em> in step 2).</p>
+    <p class="note">Convention: permutations are stored as 256-byte tables, so composing two of them is a single C-level <code>bytes.translate</code>. <code>a.translate(b)</code> means "apply <span class="math">a</span>, then <span class="math">b</span>".</p>
+
+    <h3>1. Learning the generators exactly <span class="note">(<code>learn_permutations</code>)</span></h3>
+    <ul>
+      <li>Three probe strings give each position <span class="math">i</span> a signature <span class="math">(s<sub>1</sub>[i], s<sub>2</sub>[i], s<sub>3</sub>[i])</span> over a 6-letter alphabet. There are <span class="math">6<sup>3</sup> = 216</span> possible signatures, which is more than 54, and the code asserts all 54 are distinct.</li>
+      <li>For each generator, it looks up the signature found at each destination in the three responses. That gives <span class="math">σ(i)</span> for every <span class="math">i</span>.</li>
+      <li>It confirms the service really is a fixed permutation: no unknown signatures and no position hit twice.</li>
+      <li>Cost: 27 × 3 = 81 service calls. That is why every benchmark run reports 82 to 163 calls: 81 for learning plus one per move when the solution is replayed.</li>
+    </ul>
+
+    <h3>2. Orbits, block systems and the lift <span class="note">(<code>required_permutation</code>)</span></h3>
+    <ul>
+      <li><code>position_orbits</code> finds the orbits of <span class="math">G</span> on the positions by breadth-first search. For a cube these are the corner stickers, the edge stickers and the centres.</li>
+      <li>Within each orbit, <code>invariant_partition</code> uses union-find to compute the smallest <span class="math">G</span>-invariant equivalence relation containing a seed pair <span class="math">(o<sub>i</sub>, o<sub>j</sub>)</span>. This is the standard way to find <b>blocks of imprimitivity</b>; for a cube they are the individual pieces (cubies).</li>
+      <li><code>identifiable_blocks</code> picks the finest partition in which every block's multiset of target colors is unique and has no repeats. Then a block's colors identify the block, and each color within a block identifies its sticker.</li>
+      <li>That turns the coloring problem into one exact permutation. If a start block's colors match no target block, the state is provably unreachable (<code>UnreachableState</code>). From here on, the task is to write <span class="math">g = wanted<sup>−1</sup></span> as a word in the generators.</li>
+    </ul>
+
+    <h3>3. A ball in the Cayley graph <span class="note">(<code>Model._build_table</code>)</span></h3>
+    <ul>
+      <li>Breadth-first search over the Cayley graph to radius 4 stores a shortest word for every element within distance 4 (<span class="math">|B<sub>4</sub>| ≈ 230,000</span>).</li>
+      <li>This table is used by the meet-in-the-middle searches, by word shortening and for inverting generators. If <span class="math">σ<sup>−1</sup></span> isn't in the ball, it falls back to <span class="math">σ<sup>ord−1</sup></span>.</li>
+      <li>It also precomputes which pairs of generators multiply to the identity or to another single generator, for cancelling moves later.</li>
+    </ul>
+
+    <h3>4. A greedy chain of stabilizers by meet-in-the-middle <span class="note">(<code>extend_blocks</code>)</span></h3>
+    <ul>
+      <li>Let <span class="math">S</span> be the set of solved blocks and <span class="math">q</span> the tuple of their positions plus those of one candidate block <span class="math">k</span>. It looks for a word <span class="math">w</span> with <span class="math">q·g·w = q</span>, so only the positions of <span class="math">S ∪ {k}</span> are compared.</li>
+      <li>It writes <span class="math">w = a·c<sup>−1</sup></span> with <span class="math">|a| ≤ ⌈L/2⌉</span> and <span class="math">|c| ≤ ⌊L/2⌋</span>. It indexes the images <span class="math">q·c</span> for <span class="math">c</span> in the ball, then probes the index with <span class="math">(q·g)·a</span>. A collision gives a solution, so it reaches words of length 7 while storing only radius-4 information.</li>
+      <li>Pruning: a lower bound for each block, from a breadth-first search on that block alone, skips lengths that cannot work.</li>
+      <li>At the first length <span class="math">L</span> with any hit, it gathers up to 400 hits and keeps the one that solves the most blocks, breaking ties by shorter length.</li>
+      <li>This walks down a stabilizer chain <span class="math">G ⊃ Stab(B<sub>1</sub>) ⊃ Stab(B<sub>1</sub>, B<sub>2</sub>) ⊃ …</span>, one block at a time. It resembles Schreier–Sims-style solving, but the search is bounded and the block order is chosen greedily.</li>
+      <li><b>Why the answers are long:</b> the method looks only one step ahead and takes the shortest step that gains a block. A depth-5 scramble has a 5-move solution, but if some single block can be solved with one or two moves, the method commits to that step and drifts away. That is how a depth-5 problem gets a 50-move answer.</li>
+    </ul>
+
+    <h3>5. Finishing with commutators, after a parity check <span class="note">(<code>macro_library</code>, <code>finish_with_macros</code>)</span></h3>
+    <ul>
+      <li><b>Macro library.</b> It enumerates commutators <span class="math">[a, b] = a b a<sup>−1</sup> b<sup>−1</sup></span>, with <span class="math">a</span> from the ball and <span class="math">b</span> a single generator. It keeps those that move 9 or fewer points and touch 3 or fewer blocks: small-support elements such as 3-cycles of pieces. Products of two such macros with the same support that move no block (pure twists in place) are added too.</li>
+      <li><b>Placement.</b> It conjugates each macro by an element <span class="math">s</span> of the ball up to radius 2 and applies <span class="math">s·e·s<sup>−1</sup></span>, which moves the macro's support onto the unsolved blocks. Each step picks the largest gain in solved blocks, then the fewest moves.</li>
+      <li><b>The parity obstruction.</b> Every commutator lies in the commutator subgroup <span class="math">[G, G]</span>, so on each orbit it permutes the blocks <em>evenly</em>. If the remaining block permutation on some orbit is odd, which <code>odd_orbits</code> detects by counting cycles, no number of commutators can fix it.</li>
+      <li><code>parity_fix</code> finds the shortest word of 8 or fewer moves, again by meet-in-the-middle, that keeps a set of solved blocks fixed and makes every orbit even. Keeping more blocks makes this harder, so it binary-searches the earlier solved sets for the largest one it can keep.</li>
+      <li><b>Stall recovery.</b> If no single macro helps, it tries a short "bridge" word that fixes every solved block, followed by a macro. If it is still stuck, it retries the whole step with radius-3 conjugators.</li>
+    </ul>
+
+    <h3>6. Shortening and two-stage verification <span class="note">(<code>simplify</code>, <code>solve_with_oracle</code>)</span></h3>
+    <ul>
+      <li><b>Peephole shortening.</b> It cancels or merges adjacent moves using the merge table. Then it replaces any window of up to 8 moves with a strictly shorter word from the ball, and repeats until nothing changes.</li>
+      <li><b>Model check.</b> The product of the final word must equal the lifted permutation exactly.</li>
+      <li><b>Service check.</b> It replays the word through the real <code>apply()</code> and returns the answer only if the replay reaches the target. A modelling bug therefore produces an honest failure, never a false "solved".</li>
+      <li><b>Time budget.</b> It works to 95% of the time limit minus 50 ms. Every search loop checks the deadline and stops cleanly with <code>DeadlineExceeded</code>.</li>
+    </ul>
+
+    <h3>Design takeaways</h3>
+    <ul>
+      <li><b>Correct by construction:</b> an exact model, an exact lift, a check against the model and a replay on the real service. Heuristics affect only the answer's length, never its correctness.</li>
+      <li><b>General:</b> it uses no cube geometry. It works on any permutation puzzle whose moves can be undone and whose pieces can be told apart by their colors.</li>
+      <li><b>Where to improve:</b> answer length (about 50 to 80 moves, against roughly 20 at most for an optimal cube solution). Options:
+        <ul>
+          <li>look more than one step ahead in step 4;</li>
+          <li>try a single full meet-in-the-middle search first, for scrambles close to the ball;</li>
+          <li>use a two-phase or IDA* search instead of greedy block building.</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h2 class="h2-newpage">Benchmark results <span class="level-tag">Appendix</span></h2>
+    <p class="note">The scored problems are hidden from the models that write solvers. The practice problems are shown to them along with their results. The depth is the number of moves used to scramble the puzzle.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Problem</th><th>Set</th><th class="num">Scramble depth</th><th class="num">Answer moves</th><th class="num">Seconds</th></tr></thead>
+      <tbody>
+        <tr><td>basic_01</td><td><span class="pill">Practice</span></td><td class="num">1</td><td class="num">1</td><td class="num">0.18</td></tr>
+        <tr class="hidden-row"><td>basic_02</td><td><span class="pill scored">Scored</span></td><td class="num">3</td><td class="num">3</td><td class="num">0.19</td></tr>
+        <tr><td>easy_01</td><td><span class="pill">Practice</span></td><td class="num">4</td><td class="num">4</td><td class="num">0.18</td></tr>
+        <tr class="hidden-row"><td>easy_02</td><td><span class="pill scored">Scored</span></td><td class="num">5</td><td class="num">50</td><td class="num">2.72</td></tr>
+        <tr><td>easy_03</td><td><span class="pill">Practice</span></td><td class="num">6</td><td class="num">49</td><td class="num">2.24</td></tr>
+        <tr class="hidden-row"><td>easy_04</td><td><span class="pill scored">Scored</span></td><td class="num">7</td><td class="num">48</td><td class="num">1.04</td></tr>
+        <tr><td>moderate_01</td><td><span class="pill">Practice</span></td><td class="num">8</td><td class="num">60</td><td class="num">0.94</td></tr>
+        <tr class="hidden-row"><td>moderate_02</td><td><span class="pill scored">Scored</span></td><td class="num">9</td><td class="num">61</td><td class="num">1.59</td></tr>
+        <tr><td>moderate_03</td><td><span class="pill">Practice</span></td><td class="num">10</td><td class="num">55</td><td class="num">0.95</td></tr>
+        <tr class="hidden-row"><td>moderate_04</td><td><span class="pill scored">Scored</span></td><td class="num">10</td><td class="num">65</td><td class="num">0.99</td></tr>
+        <tr class="hidden-row"><td>moderate_05</td><td><span class="pill scored">Scored</span></td><td class="num">11</td><td class="num">75</td><td class="num">3.12</td></tr>
+        <tr><td>moderate_06</td><td><span class="pill">Practice</span></td><td class="num">12</td><td class="num">53</td><td class="num">1.15</td></tr>
+        <tr class="hidden-row"><td>difficult_01</td><td><span class="pill scored">Scored</span></td><td class="num">13</td><td class="num">67</td><td class="num">1.92</td></tr>
+        <tr><td>difficult_02</td><td><span class="pill">Practice</span></td><td class="num">14</td><td class="num">72</td><td class="num">1.80</td></tr>
+        <tr class="hidden-row"><td>difficult_03</td><td><span class="pill scored">Scored</span></td><td class="num">16</td><td class="num">70</td><td class="num">2.19</td></tr>
+        <tr><td>difficult_04</td><td><span class="pill">Practice</span></td><td class="num">17</td><td class="num">62</td><td class="num">1.71</td></tr>
+        <tr class="hidden-row"><td>difficult_05</td><td><span class="pill scored">Scored</span></td><td class="num">19</td><td class="num">82</td><td class="num">3.06</td></tr>
+        <tr><td>difficult_06</td><td><span class="pill">Practice</span></td><td class="num">20</td><td class="num">69</td><td class="num">1.15</td></tr>
+        <tr class="hidden-row"><td>advanced_01</td><td><span class="pill scored">Scored</span></td><td class="num">21</td><td class="num">52</td><td class="num">0.89</td></tr>
+        <tr><td>advanced_02</td><td><span class="pill">Practice</span></td><td class="num">30</td><td class="num">65</td><td class="num">3.11</td></tr>
+      </tbody>
+      <tfoot>
+        <tr><td colspan="3">Scored total (10 problems)</td><td class="num">573</td><td class="num"></td></tr>
+        <tr><td colspan="3">All 20 problems</td><td class="num">1,063</td><td class="num">31.1</td></tr>
+      </tfoot>
+    </table>
+    </div>
+    <p class="note">The time for each problem includes starting a fresh process, importing the solver, solving and all calls to the service. Answer lengths of 48 to 82 moves for problems scrambled with 5 to 30 moves show the greedy cost described in step 4.</p>
+  </section>
+
+  <!-- ===================================================== DIAGRAMS -->
+  <section role="tabpanel" id="panel-diagrams" aria-labelledby="tab-diagrams" hidden>
+    <div class="print-only"><div class="eyebrow">Claude_Advanced · Diagrams</div></div>
+
+    <h2 style="border-top:0;margin-top:12px;padding-top:0">The pipeline</h2>
+    <p>The solver touches the real service only at the start, to learn the moves, and at the end, to replay its answer. Everything in between runs on its own exact model, so the search costs no service calls.</p>
+
+    <figure>
+      <svg id="pipeline" viewBox="0 0 760 900" role="img" aria-labelledby="pipe-title pipe-desc">
+        <title id="pipe-title">Solver pipeline</title>
+        <desc id="pipe-desc">Seven stages from learning the moves to verified output. Stages 1 and 7 call the real service; stages 2 to 6 use only the learned model. A decision after stage 4 skips straight to stage 7 when every block is solved; otherwise stages 5 and 6 repeat until it is.</desc>
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="arrow-head"/>
+          </marker>
+        </defs>
+
+        <!-- Stage boxes: x=170 w=420, h=64 -->
+        <g>
+          <rect x="170" y="20" width="420" height="64" rx="8" class="box-oracle"/><rect x="170" y="20" width="7" height="64" rx="3" class="stripe-oracle"/>
+          <text x="194" y="46" class="d-text d-title">1 · Learn the 27 moves</text>
+          <text x="194" y="68" class="d-text d-detail">3 probes × 27 moves = 81 calls → exact permutation per move</text>
+
+          <rect x="170" y="110" width="420" height="64" rx="8" class="box-model"/><rect x="170" y="110" width="7" height="64" rx="3" class="stripe-model"/>
+          <text x="194" y="136" class="d-text d-title">2 · Find pieces and lift the target</text>
+          <text x="194" y="158" class="d-text d-detail">orbits → blocks (union-find) → one exact permutation g to undo</text>
+
+          <rect x="170" y="200" width="420" height="64" rx="8" class="box-model"/><rect x="170" y="200" width="7" height="64" rx="3" class="stripe-model"/>
+          <text x="194" y="226" class="d-text d-title">3 · Build the cheat sheet</text>
+          <text x="194" y="248" class="d-text d-detail">BFS to radius 4: ≈ 230,000 elements, each with a shortest word</text>
+
+          <rect x="170" y="290" width="420" height="64" rx="8" class="box-model"/><rect x="170" y="290" width="7" height="64" rx="3" class="stripe-model"/>
+          <text x="194" y="316" class="d-text d-title">4 · Solve block by block (greedy)</text>
+          <text x="194" y="338" class="d-text d-detail">meet-in-the-middle, words ≤ 7 moves, +1 solved block per step</text>
+
+          <!-- decision -->
+          <polygon points="380,382 500,420 380,458 260,420" class="box-decision"/>
+          <text x="380" y="416" text-anchor="middle" class="d-text d-title" style="font-size:14px">Every block</text>
+          <text x="380" y="434" text-anchor="middle" class="d-text d-title" style="font-size:14px">solved?</text>
+
+          <rect x="170" y="490" width="420" height="64" rx="8" class="box-model"/><rect x="170" y="490" width="7" height="64" rx="3" class="stripe-model"/>
+          <text x="194" y="516" class="d-text d-title">5 · Parity check and fix</text>
+          <text x="194" y="538" class="d-text d-detail">only if an orbit is oddly permuted: shortest fix ≤ 8 moves</text>
+
+          <rect x="170" y="580" width="420" height="64" rx="8" class="box-model"/><rect x="170" y="580" width="7" height="64" rx="3" class="stripe-model"/>
+          <text x="194" y="606" class="d-text d-title">6 · Finish with commutator macros</text>
+          <text x="194" y="628" class="d-text d-detail">s·[a,b]·s⁻¹ moves ≤ 3 blocks; if stuck: bridge or wider s</text>
+
+          <rect x="170" y="690" width="420" height="64" rx="8" class="box-oracle"/><rect x="170" y="690" width="7" height="64" rx="3" class="stripe-oracle"/>
+          <text x="194" y="716" class="d-text d-title">7 · Shorten, check, replay</text>
+          <text x="194" y="738" class="d-text d-detail">peephole shortening → model check → replay on the service</text>
+
+          <rect x="170" y="790" width="420" height="56" rx="8" class="box-plain"/>
+          <text x="380" y="814" text-anchor="middle" class="d-text d-title">Answer</text>
+          <text x="380" y="834" text-anchor="middle" class="d-text d-detail">solved + move list, or solved = false with the reason</text>
+        </g>
+
+        <!-- straight arrows -->
+        <g class="arrow" marker-end="url(#ah)">
+          <line x1="380" y1="84" x2="380" y2="107" marker-end="url(#ah)"/>
+          <line x1="380" y1="174" x2="380" y2="197" marker-end="url(#ah)"/>
+          <line x1="380" y1="264" x2="380" y2="287" marker-end="url(#ah)"/>
+          <line x1="380" y1="354" x2="380" y2="379" marker-end="url(#ah)"/>
+          <line x1="380" y1="458" x2="380" y2="487" marker-end="url(#ah)"/>
+          <line x1="380" y1="554" x2="380" y2="577" marker-end="url(#ah)"/>
+          <line x1="380" y1="754" x2="380" y2="787" marker-end="url(#ah)"/>
+        </g>
+        <text x="390" y="478" class="d-text d-label">no</text>
+
+        <!-- yes bypass on the left -->
+        <path d="M260,420 H110 V722 H167" class="arrow" marker-end="url(#ah)"/>
+        <text x="200" y="410" text-anchor="middle" class="d-text d-label">yes</text>
+
+        <!-- repeat loop on the right -->
+        <path d="M590,612 H660 V420 H503" class="arrow" marker-end="url(#ah)"/>
+        <text x="672" y="520" class="d-text d-label" transform="rotate(-90 672 520)" text-anchor="middle">repeat until solved</text>
+
+        <!-- legend -->
+        <g transform="translate(170,868)">
+          <rect x="0" y="-11" width="14" height="14" rx="3" class="box-oracle"/>
+          <text x="22" y="1" class="d-text d-small">calls the real service</text>
+          <rect x="190" y="-11" width="14" height="14" rx="3" class="box-model"/>
+          <text x="212" y="1" class="d-text d-small">uses only the learned model (no calls)</text>
+        </g>
+      </svg>
+      <figcaption><b>Figure 1.</b> Stages 1 and 7 cost about 81 + (answer length) service calls in total. Stage 4 usually places most of the pieces. Stages 5 and 6 loop until every block is in place: each pass either fixes parity or applies the best placed commutator macro.</figcaption>
+    </figure>
+
+    <h2 class="h2-newpage" style="margin-top:28px">The meet-in-the-middle search</h2>
+    <p>Stage 4 (and the parity fix in stage 5) needs a short word <span class="math">w</span> that takes the current position <span class="math">g</span> to one where the chosen pieces are home. Rather than search all the way from one end, it grows two small balls, one from each end, and looks for a point where they touch.</p>
+
+    <figure>
+      <svg id="mitm" viewBox="0 0 760 520" role="img" aria-labelledby="mitm-title mitm-desc">
+        <title id="mitm-title">Meet-in-the-middle search</title>
+        <desc id="mitm-desc">Two families of rings: forward rings of radius up to ceil(L/2) around the current state, and backward rings of radius up to floor(L/2) around the goal. Where a forward word a and a backward word c reach the same projected key, the answer is w equals a followed by c inverse.</desc>
+        <defs>
+          <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" class="arrow-head"/>
+          </marker>
+        </defs>
+
+        <!-- forward rings around current state -->
+        <g>
+          <circle cx="235" cy="200" r="180" class="ring-a" fill-opacity="0.05" stroke-opacity="0.0"/>
+          <circle cx="235" cy="200" r="135" class="ring-a" fill-opacity="0.06" stroke-opacity="0.0"/>
+          <circle cx="235" cy="200" r="90" class="ring-a" fill-opacity="0.07" stroke-opacity="0.0"/>
+          <circle cx="235" cy="200" r="45" class="ring-a" fill-opacity="0.08" stroke-opacity="0.0"/>
+          <circle cx="235" cy="200" r="180" class="ring-edge-a" stroke-opacity="0.55"/>
+          <circle cx="235" cy="200" r="135" class="ring-edge-a" stroke-opacity="0.45"/>
+          <circle cx="235" cy="200" r="90" class="ring-edge-a" stroke-opacity="0.35"/>
+          <circle cx="235" cy="200" r="45" class="ring-edge-a" stroke-opacity="0.3"/>
+        </g>
+        <!-- backward rings around goal -->
+        <g>
+          <circle cx="545" cy="200" r="135" class="ring-c" fill-opacity="0.06" stroke-opacity="0"/>
+          <circle cx="545" cy="200" r="90" class="ring-c" fill-opacity="0.07" stroke-opacity="0"/>
+          <circle cx="545" cy="200" r="45" class="ring-c" fill-opacity="0.08" stroke-opacity="0"/>
+          <circle cx="545" cy="200" r="135" class="ring-edge-c" stroke-opacity="0.55"/>
+          <circle cx="545" cy="200" r="90" class="ring-edge-c" stroke-opacity="0.45"/>
+          <circle cx="545" cy="200" r="45" class="ring-edge-c" stroke-opacity="0.3"/>
+        </g>
+
+        <!-- ring radius labels -->
+        <text x="235" y="150" text-anchor="middle" class="d-text d-small">1</text>
+        <text x="235" y="106" text-anchor="middle" class="d-text d-small">2</text>
+        <text x="235" y="61" text-anchor="middle" class="d-text d-small">3</text>
+        <text x="235" y="16" text-anchor="middle" class="d-text d-small">4 moves</text>
+        <text x="545" y="150" text-anchor="middle" class="d-text d-small">1</text>
+        <text x="545" y="106" text-anchor="middle" class="d-text d-small">2</text>
+        <text x="545" y="61" text-anchor="middle" class="d-text d-small">3 moves</text>
+
+        <!-- paths -->
+        <path d="M235,200 C280,250 330,170 362,215 C378,236 392,214 400,212" class="path-a"/>
+        <path d="M545,200 C510,250 470,190 440,226 C428,240 418,218 410,213" class="path-c"/>
+
+        <!-- nodes -->
+        <circle cx="235" cy="200" r="12" class="node node-a"/>
+        <circle cx="545" cy="200" r="12" class="node node-c"/>
+        <circle cx="405" cy="212" r="9" class="hit"/>
+
+        <text x="235" y="236" text-anchor="middle" class="d-text d-title">q · g</text>
+        <text x="235" y="254" text-anchor="middle" class="d-text d-small">current state, projected</text>
+        <text x="545" y="236" text-anchor="middle" class="d-text d-title">q</text>
+        <text x="545" y="254" text-anchor="middle" class="d-text d-small">goal: chosen blocks home</text>
+
+        <text x="405" y="188" text-anchor="middle" class="d-text d-label" style="fill:var(--hit)">match</text>
+        <text x="318" y="294" text-anchor="middle" class="d-text d-label" style="fill:var(--ring-a)">forward word a</text>
+        <text x="318" y="310" text-anchor="middle" class="d-text d-small">|a| ≤ ⌈L/2⌉</text>
+        <text x="478" y="294" text-anchor="middle" class="d-text d-label" style="fill:var(--ring-c)">backward word c</text>
+        <text x="478" y="310" text-anchor="middle" class="d-text d-small">|c| ≤ ⌊L/2⌋</text>
+
+        <!-- equation band -->
+        <rect x="40" y="400" width="680" height="104" rx="10" class="box-plain"/>
+        <text x="60" y="428" class="d-text d-label">1  Index the goal side</text>
+        <text x="250" y="428" class="d-mono">key(q·c) → c   for every c with |c| ≤ ⌊L/2⌋</text>
+        <text x="60" y="456" class="d-text d-label">2  Probe from the start</text>
+        <text x="250" y="456" class="d-mono">look up key(q·g·a)   for every a with |a| ≤ ⌈L/2⌉</text>
+        <text x="60" y="484" class="d-text d-label" style="fill:var(--hit)">3  On a match</text>
+        <text x="250" y="484" class="d-mono">q·g·a = q·c  ⇒  w = a · c⁻¹  fixes q   (|w| ≤ L ≤ 7)</text>
+      </svg>
+      <figcaption><b>Figure 2.</b> <span class="math">q</span> lists only the positions of the blocks already solved plus one new block <span class="math">k</span>, so the search compares just those positions and many full states share one key. Lengths <span class="math">L = 1, 2, …, 7</span> are tried in order, and blocks whose lone-block distance exceeds <span class="math">L</span> are skipped. Both balls come from the radius-4 table built in stage 3, so no new searching is needed to grow them.</figcaption>
+    </figure>
+
+    <h3>Why meeting in the middle pays off</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Approach to find a word of up to 7 moves</th><th class="num">Words to consider</th></tr></thead>
+      <tbody>
+        <tr><td>Search forward only (27 choices per move)</td><td class="num">up to 27<sup>7</sup> ≈ 10.5 billion</td></tr>
+        <tr><td>Meet in the middle: radius 4 forward, radius 3 backward, from the table</td><td class="num">≤ |B<sub>4</sub>| + |B<sub>3</sub>| ≈ 230,000 + a smaller ball</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">The cost of the search roughly square-roots: two half-length searches replace one full-length search. The price is memory for the index, which the radius-4 table already supplies.</p>
+
+    <h3>How the pieces of the answer fit together</h3>
+    <p>The final answer is the concatenation of every stage's words, then shortened:</p>
+    <p style="text-align:center"><span class="math" style="white-space:normal">answer = simplify( w<sub>1</sub> w<sub>2</sub> … w<sub>m</sub> · (parity fix) · s<sub>1</sub>[a<sub>1</sub>,b<sub>1</sub>]s<sub>1</sub><sup>−1</sup> · s<sub>2</sub>[a<sub>2</sub>,b<sub>2</sub>]s<sub>2</sub><sup>−1</sup> … )</span></p>
+    <p class="note">Each <span class="math">w<sub>i</sub></span> is one greedy meet-in-the-middle step from stage 4. The parity fix and commutator macros come from stages 5 and 6 and can interleave. <code>simplify</code> cancels adjacent inverses and swaps any window of up to 8 moves for a shorter equivalent from the table.</p>
+  </section>
+</div>
+
+<script>
+  (function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+    function select(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+      });
+      if (focus) tab.focus();
+      try { history.replaceState(null, '', '#' + tab.id.replace('tab-', '')); } catch (e) {}
+    }
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener('click', function () { select(tab, false); });
+      tab.addEventListener('keydown', function (e) {
+        var n = null;
+        if (e.key === 'ArrowRight') n = tabs[(i + 1) % tabs.length];
+        if (e.key === 'ArrowLeft') n = tabs[(i - 1 + tabs.length) % tabs.length];
+        if (n) { e.preventDefault(); select(n, true); }
+      });
+    });
+    var start = document.getElementById('tab-' + (location.hash || '').slice(1));
+    if (start) select(start, false);
+  })();
+</script>
+</body>
+</html>

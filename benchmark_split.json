@@ -1,0 +1,8 @@
+{
+  "note": "Practice problems are shown to the generation model with the parent's per-problem results. Every other problem in ../hidden_cases.json is hidden and is the only set that scores. Unknown names default to hidden.",
+  "practice": [
+    "basic_01_depth_01", "easy_01_depth_04", "easy_03_depth_06", "moderate_01_depth_08",
+    "moderate_03_depth_10", "moderate_06_depth_12", "difficult_02_depth_14", "difficult_04_depth_17",
+    "difficult_06_depth_20", "advanced_02_depth_30"
+  ]
+}
