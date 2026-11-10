@@ -204,6 +204,8 @@ class Handler(BaseHTTPRequestHandler):
                 response = self.server.climbs.stop(payload["run_id"])
             elif self.path == "/api/climb-continue":
                 response = self.server.climbs.extend(payload)
+            elif self.path == "/api/climb-finish-at":
+                response = self.server.climbs.finish_at(payload)
             elif self.path == "/api/climb-archive":
                 response = self.server.climbs.archive(payload.get("run_ids", payload.get("run_id")),
                                                       payload.get("archived", True))

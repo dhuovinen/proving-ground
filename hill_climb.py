@@ -398,6 +398,25 @@ class HillClimb:
         self.launch(run, new_stretch)
         return self.summary(run)
 
+    def finish_at(self, params):
+        """End a climb sooner: it finishes after loop `last_loop` instead of its requested last loop.
+
+        The mirror of adding loops. Only the number of loops changes, never a setting. A running climb
+        cannot end before the loop it is on, so the loop in progress always finishes and is kept.
+        """
+        run = self.get(params.get("run_id"))
+        last = params.get("last_loop")
+        with self.lock:
+            earliest = len(run["loops"]) + (1 if run["id"] in self.workers else 0)
+            if type(last) is not int or not max(earliest, 1) <= last < run["loops_requested"]:
+                raise ValueError(f"Choose a last loop from {max(earliest, 1)} to {run['loops_requested'] - 1}"
+                                 if earliest < run["loops_requested"] else "This climb has no loops left to drop")
+            run["loops_requested"] = last
+            run["segments"] = [{**s, "last_loop": min(s["last_loop"], last)}
+                               for s in self.segments(run) if s["first_loop"] <= last]
+            self.save(run)
+        return self.summary(run)
+
     def launch(self, run, prepare=None):
         with self.lock:
             if run["id"] in self.workers or run["status"] == "running":

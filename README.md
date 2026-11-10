@@ -409,6 +409,11 @@ one rule with no human decision:
 | Endpoint or service failure | No | Retried up to 3 times, then the run pauses for you to fix and resume |
 | Engine, case set, problem statement or time limit changed | No | The run pauses, and can't resume until they match, because its scores would no longer compare |
 
+**Ending a climb sooner.** **End at loop…** (on the status row or the climb's detail) lowers the
+number of loops a running climb will do. The loop in progress always finishes and is kept, so the
+earliest choice is the current loop. Only the loop count changes, never a setting. **Stop**, by
+contrast, ends the climb at once and drops the loop in progress.
+
 **Several climbs at once.** Climbs can run side by side, for example a local model and an
 OpenRouter model, or two branches. Each climb has its own loop and its own model calls. What
 they share is this machine, and a score is only fair if the solver had the machine to itself

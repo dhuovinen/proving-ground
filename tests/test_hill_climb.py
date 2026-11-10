@@ -386,6 +386,23 @@ class HillClimbTests(unittest.TestCase):
         self.assertEqual((run["loops_requested"], [r["loop"] for r in run["loops"]]), (3, [1, 2, 3]))
         self.assertEqual([(s["first_loop"], s["last_loop"]) for s in run["segments"]], [(1, 1), (2, 3)])
 
+    def test_a_running_climb_can_end_sooner_but_not_before_the_loop_it_is_on(self):
+        refused = []
+        def end_at_this_loop():
+            run_id = next(iter(self.engine.workers))
+            for bad in (1, 5, 6, "3"):
+                with self.assertRaises(ValueError):
+                    self.engine.finish_at({"run_id": run_id, "last_loop": bad})
+                refused.append(bad)
+            self.engine.finish_at({"run_id": run_id, "last_loop": 2})
+            return reply(2)
+        run = self.climb([reply(1), end_at_this_loop, reply(3)], loops=5)
+        self.assertEqual(len(refused), 4)
+        self.assertEqual((run["status"], run["loops_requested"], [r["loop"] for r in run["loops"]]), ("completed", 2, [1, 2]))
+        self.assertEqual([(s["first_loop"], s["last_loop"]) for s in run["segments"]], [(1, 2)])
+        with self.assertRaises(ValueError):  # A finished climb has nothing left to drop.
+            self.engine.finish_at({"run_id": run["id"], "last_loop": 1})
+
     def test_a_continuation_may_change_model_settings_and_records_them(self):
         run = self.climb([reply(1)], max_tokens=100)
         self.continue_run(run, [reply(2)], model_settings={"provider": "fake", "model": "other", "max_tokens": 200})

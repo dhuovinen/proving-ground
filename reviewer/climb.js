@@ -117,8 +117,19 @@ function statusRow(run){
       el('span',{class:'muted',text:` · ${p.note||phase+detail}`})),
     el('span',{class:'track wide'},el('span',{class:'fill',style:`width:${Math.round(run.loops_done/run.loops_requested*100)}%`})),
     run.id!==climbSelected&&el('button',{type:'button',text:'Open',onclick:()=>selectClimb(run.id)}),
+    el('button',{type:'button',text:'End at loop…',title:'Finish sooner: the loop in progress always finishes',onclick:()=>finishAt(run)}),
     el('button',{type:'button',text:'Stop',onclick:()=>climbAction('/api/climb-stop',{run_id:run.id})})].filter(Boolean));
   return row;
+}
+// Ending sooner only lowers the loop count; the loop in progress finishes and is kept.
+function finishAt(run){
+  const first=run.loops_done+1,last=run.loops_requested-1;
+  if(first>last){alert('This climb is already on its last loop.');return;}
+  const answer=prompt(`End ${runName(run)} after which loop? (${first} to ${last}; now ${run.loops_requested})`,String(first));
+  if(answer===null)return;
+  const n=Number(answer.trim());
+  if(!Number.isInteger(n)||n<first||n>last){alert(`Enter a whole number from ${first} to ${last}.`);return;}
+  climbAction('/api/climb-finish-at',{run_id:run.id,last_loop:n});
 }
 
 // The line card: picker, timeline, charts and table
@@ -321,6 +332,7 @@ function renderClimbDetail(){
   $('continue-process').disabled=running;
   const left=d.loops_requested-d.loops_done,canResume=!running&&!d.archived_at&&left>0&&['paused','interrupted','stopped'].includes(d.status);
   $('climb-detail-actions').replaceChildren(...[
+    running&&el('button',{type:'button',text:'End at loop…',onclick:()=>finishAt(runById(d.id)||d)}),
     running&&el('button',{type:'button',text:'Stop',onclick:()=>climbAction('/api/climb-stop',{run_id:d.id})}),
     canResume&&el('button',{type:'button',text:`Resume (${left} loop${left>1?'s':''} left)`,onclick:()=>climbAction('/api/climb-resume',{run_id:d.id})}),
     d.best?.version_id&&el('button',{type:'button',text:`New climb from its best (${versionText(d.best.version_id,d.best.version_number)})`,onclick:()=>openNewClimb(d.best.version_id)}),
