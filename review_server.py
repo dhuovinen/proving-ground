@@ -15,6 +15,7 @@ from review_workflow import ReviewWorkflow, trace
 from model_client import ModelRuns
 from hill_climb import HillClimb
 from run_metrics import MetricsStore
+from speedcube import api as speedcube_api
 
 ROOT = Path(__file__).resolve().parent
 TARGET = "".join(c * 9 for c in "ABCDEF")
@@ -91,6 +92,10 @@ class Handler(BaseHTTPRequestHandler):
                   "/climb.js": ("climb.js", "text/javascript; charset=utf-8"),
                   "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
                   "/cube-geometry.js": ("cube-geometry.js", "text/javascript; charset=utf-8"),
+                  "/speedcube.js": ("speedcube.js", "text/javascript; charset=utf-8"),
+                  "/speedcube-scan.js": ("speedcube-scan.js", "text/javascript; charset=utf-8"),
+                  "/speedcube-moves.js": ("speedcube-moves.js", "text/javascript; charset=utf-8"),
+                  "/speedcube.css": ("speedcube.css", "text/css; charset=utf-8"),
                   "/styles.css": ("styles.css", "text/css; charset=utf-8"),
                   "/favicon.svg": ("favicon.svg", "image/svg+xml")}
         if self.path in assets:
@@ -196,6 +201,9 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Provide a JSON object")
+            if self.path.startswith("/api/speedcube/"):  # Speed cube training: separate from Algorithm 54.
+                self.reply(*speedcube_api.handle(self.path, payload))
+                return
             if self.path in BUSY_DURING_CLIMB:  # A run's timings and model must not be shared.
                 self.server.climbs.ensure_idle()
             if self.path == "/api/climb-start":

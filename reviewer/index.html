@@ -4,12 +4,12 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Algorithm 54 · Hill climbing lab</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css"><script defer src="/cube-geometry.js"></script><script defer src="/app.js"></script><script defer src="/dashboard.js"></script><script defer src="/admin.js"></script><script defer src="/model.js"></script><script defer src="/climb.js"></script>
+  <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/speedcube.css"><script defer src="/cube-geometry.js"></script><script defer src="/app.js"></script><script defer src="/dashboard.js"></script><script defer src="/admin.js"></script><script defer src="/model.js"></script><script defer src="/climb.js"></script><script defer src="/speedcube-moves.js"></script><script defer src="/speedcube-scan.js"></script><script defer src="/speedcube.js"></script>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="/">A<span>54</span><span class="brand-title">Algorithm 54<small>Hill climbing lab</small></span></a>
-  <nav aria-label="Sections"><button class="tab active" data-panel="overview" aria-selected="true">Overview</button><button class="tab" data-panel="benchmark" aria-selected="false">Benchmark</button><button class="tab" data-panel="race" aria-selected="false">Head-to-head</button><button class="tab" data-panel="generations" aria-selected="false">Generations</button><button class="tab" data-panel="lab" aria-selected="false">Cube lab</button></nav>
+  <nav aria-label="Sections"><button class="tab active" data-panel="overview" aria-selected="true">Overview</button><button class="tab" data-panel="benchmark" aria-selected="false">Benchmark</button><button class="tab" data-panel="race" aria-selected="false">Head-to-head</button><button class="tab" data-panel="generations" aria-selected="false">Generations</button><button class="tab" data-panel="lab" aria-selected="false">Cube lab</button><span class="tab-divider" aria-hidden="true"></span><button class="tab tab-sc" data-panel="speedcube" aria-selected="false" title="Separate from the Algorithm 54 experiment">Speed cube training</button></nav>
   <div class="top-right"><label class="limit-toggle" title="The time each solver gets per problem in benchmarks, head-to-head runs and generated prompts. Results at 5 s and 30 s are kept apart."><input id="limit-5" type="checkbox" checked> <span>Max solve time is 5 sec <small>(uncheck for 30 sec max)</small></span></label><span id="service-status" class="status">Checking move service…</span><div class="seg" role="group" aria-label="Move notation"><button type="button" data-notation="cube" aria-pressed="true" title="Cube notation, AI IDs underneath">U R F</button><button type="button" data-notation="ai" aria-pressed="false" title="AI function IDs, cube notation underneath">F0–F26</button></div></div>
   <button id="help-open" class="help-open" type="button" aria-haspopup="dialog" aria-label="Help: how this application works" title="Help">?</button>
 </header>
@@ -203,6 +203,45 @@
       <details id="scramble-history" hidden><summary>How this problem was scrambled · reviewer only</summary><div id="scramble-history-body"></div></details>
     </div>
     <div id="message" role="status" aria-live="polite"></div>
+  </section>
+  <section id="speedcube" class="sc" hidden>
+    <div class="sc-intro"><p class="eyebrow">Speed cube training · separate from the Algorithm 54 experiment</p><h1>Scan your cube, then learn to solve it the way speedcubers do.</h1><p class="subtitle">Enter or scan a real 3×3 cube. You get a CFOP solution broken into the steps a speedcuber learns (cross, four F2L pairs, OLL, PLL) and a short computer solution to compare. Then play it back move by move on the 3D cube.</p></div>
+    <div class="sc-layout">
+      <article class="sc-card sc-input">
+        <div class="sc-card-head"><h2><span class="sc-num">1</span>Your cube</h2><div class="seg sc-seg" role="tablist" aria-label="How to enter the cube"><button type="button" id="sc-mode-scan" role="tab" aria-selected="false">Scan with camera</button><button type="button" id="sc-mode-edit" role="tab" aria-selected="true">Enter colours</button></div></div>
+        <div id="sc-scan" hidden>
+          <p class="sc-hint" id="sc-scan-hint">Start the camera, then show each face to it in turn. Hold the cube with <b>white on top</b> and <b>green facing you</b>, and keep that grip as the instructions say.</p>
+          <div class="sc-faces" id="sc-face-chips" role="group" aria-label="Faces to scan"></div>
+          <div class="sc-camera"><video id="sc-video" playsinline muted></video><canvas id="sc-overlay" aria-hidden="true"></canvas><div id="sc-camera-off" class="sc-camera-off"><p>Camera is off</p><button type="button" id="sc-camera-start" class="primary">Start camera</button><label class="sc-file">or use a photo<input id="sc-photo" type="file" accept="image/*" capture="environment"></label></div></div>
+          <p class="sc-face-instruction" id="sc-face-instruction" aria-live="polite"></p>
+          <div class="sc-row"><button type="button" id="sc-capture" class="primary" disabled>Capture face</button><button type="button" id="sc-camera-stop" hidden>Stop camera</button><span class="sc-muted" id="sc-scan-status" aria-live="polite"></span></div>
+        </div>
+        <div id="sc-edit">
+          <p class="sc-hint">Pick a colour, then tap stickers to paint them. Lay the cube out as shown: <b>white on top, green in front</b>. Centres are fixed.</p>
+        </div>
+        <div class="sc-palette" id="sc-palette" role="radiogroup" aria-label="Paint colour"></div>
+        <div id="sc-net" class="sc-net" aria-label="Unfolded cube, tap a sticker to change its colour"></div>
+        <div class="sc-row sc-tools"><button type="button" id="sc-solved">Solved cube</button><button type="button" id="sc-clear">Clear stickers</button><button type="button" id="sc-scramble">Random scramble</button></div>
+        <p id="sc-scramble-note" class="sc-scramble-note" hidden></p>
+        <details class="sc-text"><summary>Type or paste the 54 letters</summary><p class="sc-muted">Letters W Y R O G B, faces in the order Up, Right, Front, Down, Left, Back; each face read row by row (Up with the back edge at the top, Down with the front edge at the top).</p><textarea id="sc-text" rows="2" maxlength="80" spellcheck="false" aria-label="Cube as 54 colour letters"></textarea><button type="button" id="sc-text-load">Load letters</button></details>
+        <div id="sc-validation" class="sc-validation" aria-live="polite"></div>
+      </article>
+      <article class="sc-card sc-trainer">
+        <div class="sc-card-head"><h2><span class="sc-num">2</span>Practise</h2><div class="seg sc-seg" role="tablist" aria-label="Which solution to play"><button type="button" id="sc-play-cfop" role="tab" aria-selected="true">CFOP</button><button type="button" id="sc-play-short" role="tab" aria-selected="false">Short solution</button></div></div>
+        <div class="sc-stage"><div id="sc-cube" class="cube sc-cube" role="img" aria-label="3D view of your cube"></div></div>
+        <div class="sc-now"><span id="sc-step-name">Solve the cube to play it back</span><strong id="sc-move-now" aria-live="polite">—</strong><span id="sc-move-desc"></span></div>
+        <div class="sc-controls"><button type="button" id="sc-start" title="Back to the start" aria-label="Back to the start">⏮</button><button type="button" id="sc-prev-step" title="Previous step">Step −</button><button type="button" id="sc-prev" title="Undo one move (←)">◀ Move</button><button type="button" id="sc-play" class="primary">Play</button><button type="button" id="sc-next" title="Next move (→)">Move ▶</button><button type="button" id="sc-next-step" title="Next step">Step +</button><label class="sc-speed">Speed<select id="sc-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label></div>
+        <input id="sc-position" type="range" min="0" max="0" value="0" aria-label="Move position" disabled>
+        <div class="sc-row sc-view"><span class="sc-muted" id="sc-count">0 / 0 moves</span><label>Rotate view<input id="sc-view" type="range" min="-180" max="180" value="-32"></label><label><input id="sc-pause-steps" type="checkbox" checked> Pause after each step</label></div>
+      </article>
+    </div>
+    <article class="sc-card sc-solution">
+      <div class="sc-card-head"><h2><span class="sc-num">3</span>Solution</h2><div class="sc-row"><label class="sc-cross-pick">Cross colour<select id="sc-cross"><option value="W">White (standard)</option><option value="Y">Yellow</option><option value="R">Red</option><option value="O">Orange</option><option value="G">Green</option><option value="B">Blue</option><option value="auto">Any — shortest cross</option></select></label><button type="button" id="sc-solve" class="primary" disabled>Solve</button></div></div>
+      <div id="sc-summary" class="sc-summary"></div>
+      <div id="sc-steps" class="sc-steps"><p class="sc-muted">Enter a valid cube and press Solve.</p></div>
+      <div id="sc-short" class="sc-short" hidden></div>
+      <details class="sc-notation"><summary>How to read the notation</summary><p><b>U R F D L B</b> turn the Up, Right, Front, Down, Left or Back face a quarter turn clockwise, as if you were looking straight at that face. <b>′</b> (prime) means anticlockwise and <b>2</b> means a half turn. Lower-case <b>r l u d f b</b> turn two layers together. <b>M E S</b> turn a middle slice (M follows L, E follows D, S follows F). <b>x y z</b> turn the whole cube like R, U or F; they are not counted as moves.</p></details>
+    </article>
   </section>
   <footer>ALGORITHM 54 <span>Frozen transformations · Independent replay · Automatic hill climbing</span></footer>
 </main>

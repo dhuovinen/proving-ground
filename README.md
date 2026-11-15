@@ -377,6 +377,48 @@ service's source, trusted engine, evaluator reference mapping, entire hidden
 set, or case generator. Calls can still reveal behavior through experimentation;
 that is part of the black-box study.
 
+## Speed cube training (separate section)
+
+The reviewer's **Speed cube training** tab (http://127.0.0.1:3071/#speedcube) is a
+separate tool for learning to solve a real Rubik's cube by hand. It shares only the
+reviewer's page shell and 3D cube styling with Algorithm 54. Its code lives in
+`speedcube/` (Python) and `reviewer/speedcube*.js|css`. Nothing in the prompt builder
+(`hill_climb.py`, `review_workflow.py`), the candidate environment, `server.py` or
+`transformations.py` imports or mentions it, and `tests/test_speedcube.py` enforces that.
+
+1. **Your cube.** Enter the colours on an unfolded net (pick a colour, tap stickers), paste
+   54 letters, generate a random practice scramble, or scan the cube with the camera.
+   Scanning shows a 3×3 grid over the live video. Capture the six faces in the order shown
+   (white on top and green in front for the four sides, then the top and bottom). Each
+   capture is matched against the scanned centre colours, and every colour is used exactly
+   9 times. Tap any sticker to fix it. If the camera is unavailable, "use a photo" reads
+   one picture per face.
+2. **Validation** runs on every edit. It checks colour counts and centres, finds impossible
+   or mirrored pieces and duplicates, and checks edge-flip, corner-twist and swap parity.
+   Each error is explained in plain words and its stickers are outlined.
+3. **Solution.** The CFOP breakdown:
+   - The rotation to hold the cube with the cross colour on the bottom.
+   - The optimal cross (an exact 190,080-state distance table).
+   - Four F2L pairs, each found by IDA\* using only U/R/L/F turns. The slot is first
+     turned to the front right with `y`, and the quickest pair is taken first.
+   - OLL and PLL from standard algorithm tables, with case numbers and names, plus
+     U setup and finishing turns.
+
+   Every step says what it does and why. A Kociemba two-phase solution (`kociemba` package)
+   is shown alongside for comparison. Cross colour can be white, any other colour, or
+   "any — shortest cross".
+4. **Practise.** Play either solution on the 3D cube move by move or step by step, with
+   speed control, a scrubber, arrow keys, and the option to pause after each step. Click a
+   move to jump to it.
+
+Assumptions: standard colour scheme (white opposite yellow, green opposite blue, red
+opposite orange) and centres fixed as white top and green front. Notation is standard:
+U R F D L B, M E S, wide r l u d f b, and rotations x y z (rotations are not counted as moves).
+
+Routes (POST, localhost only): `/api/speedcube/validate` and `/api/speedcube/solve` take
+`{"colors": "<54 letters WYROGB>"}`, and solve also takes an optional `cross_color` (a letter
+or `"auto"`). `/api/speedcube/scramble` returns a random scramble. A solve takes about 0.05 s.
+
 ## Files
 
 - `server.py`: private HTTP transformation API and scoring endpoint.
@@ -389,6 +431,7 @@ that is part of the black-box study.
 - `model_client.py`: OpenAI v1 model calls, `.env` keys and call logging.
 - `hill_climb.py`: the automated loop, its records and its command.
 - `MODEL_TASK.md`: the problem statement used in every prompt.
+- `speedcube/`: speed cube training (cube model, validation, CFOP and Kociemba solving, routes).
 
 ## Hill climbing
 
