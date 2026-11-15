@@ -246,11 +246,15 @@ def solve(value):
         self.assertEqual(self.request("GET", "/api/climb/../../etc")[0], 404)
         self.assertEqual(self.request("GET", "/api/climb/20260101-000000-abcdef")[0], 404)
         self.assertEqual(self.request("POST", "/api/climb-start", {"loops": 0, "provider": "ollama", "model": "m"})[0], 400)
-        self.reviewer.climbs.active = {"id": "busy"}
+        # A climb counts as running while it has a worker; `active` is derived from the workers.
+        climbs = self.reviewer.climbs
+        climbs.workers["busy"] = {"run": {"id": "busy"}}
         try:
+            self.assertEqual(climbs.active, {"id": "busy"})
             self.assertEqual(self.request("POST", "/api/benchmark-start", {"version_id": "x"})[0], 409)
         finally:
-            self.reviewer.climbs.active = None
+            climbs.workers.pop("busy", None)
+        self.assertIsNone(climbs.active)
 
     def test_reviewer_case_trace_and_generation_prompt(self):
         status, body, _ = self.request("POST", "/api/case-history", {"name": self.hidden[0]["name"]})
