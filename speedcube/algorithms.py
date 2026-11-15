@@ -91,3 +91,17 @@ PLL = [
     ("Gc", "cycles three corners and three edges", "R2 U' R U' R U R' U R2 U D' R U' R' D"),
     ("Gd", "cycles three corners and three edges", "R U R' U' D R2 U' R U' R' U R' U R2 D'"),
 ]
+
+# Beginner "2-look" last layer: 10 algorithms instead of 78. Each set is applied with a
+# U turn before (and for edges, after) as needed; tests check every case is covered.
+TWO_LOOK_OLL_EDGES = [  # step 1: make the cross on top (look at the edge stickers only)
+    ("Line", "F R U R' U' F'"),
+    ("L shape", "f R U R' U' f'"),
+    ("Dot", "F R U R' U' F' f R U R' U' f'"),
+]
+TWO_LOOK_OLL_CORNERS = [(group.split("(")[1].rstrip(")"), alg) for n, group, alg in OLL if 21 <= n <= 27]
+TWO_LOOK_PLL_CORNERS = [  # step 3: put the corners in place
+    ("Headlights on one side", "T", "R U R' U' R' F R2 U' R' U' R U R' F'"),
+    ("No headlights (diagonal swap)", "Y", "F R U' R' U' R U R' F' R U R' U' R' F R F'"),
+]
+TWO_LOOK_PLL_EDGES = [(name, alg) for name, _effect, alg in PLL if name in ("Ua", "Ub", "H", "Z")]

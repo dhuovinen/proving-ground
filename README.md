@@ -393,6 +393,11 @@ reviewer's page shell and 3D cube styling with Algorithm 54. Its code lives in
    capture is matched against the scanned centre colours, and every colour is used exactly
    9 times. Tap any sticker to fix it. If the camera is unavailable, "use a photo" reads
    one picture per face.
+   **Last-layer scramble** gives practice on the final layer only. The white cross, the
+   four F2L pairs and the middle layer are solved, and only the top layer is left. It is
+   built from undone OLL and PLL algorithms and comes with setup moves to do on a real
+   cube held with yellow on top and blue in front. A cube you scan or enter in that state
+   is recognised too: the solution then shows only the last-layer steps.
 2. **Validation** runs on every edit. It checks colour counts and centres, finds impossible
    or mirrored pieces and duplicates, and checks edge-flip, corner-twist and swap parity.
    Each error is explained in plain words and its stickers are outlined.
@@ -404,6 +409,9 @@ reviewer's page shell and 3D cube styling with Algorithm 54. Its code lives in
    - OLL and PLL from standard algorithm tables, with case numbers and names, plus
      U setup and finishing turns.
 
+   **Last layer** sets how the top layer is solved: *Full OLL + PLL* (two looks, 78
+   algorithms) or *Beginner 2-look* (four looks, 10 algorithms: cross, corners up, corners
+   in place with T or Y perm, edges with Ua, Ub, H or Z).
    Every step says what it does and why. A Kociemba two-phase solution (`kociemba` package)
    is shown alongside for comparison. Cross colour can be white, any other colour, or
    "any — shortest cross".
@@ -416,8 +424,9 @@ opposite orange) and centres fixed as white top and green front. Notation is sta
 U R F D L B, M E S, wide r l u d f b, and rotations x y z (rotations are not counted as moves).
 
 Routes (POST, localhost only): `/api/speedcube/validate` and `/api/speedcube/solve` take
-`{"colors": "<54 letters WYROGB>"}`, and solve also takes an optional `cross_color` (a letter
-or `"auto"`). `/api/speedcube/scramble` returns a random scramble. A solve takes about 0.05 s.
+`{"colors": "<54 letters WYROGB>"}`. Solve also takes an optional `cross_color` (a letter
+or `"auto"`) and `last_layer` (`"1look"` or `"2look"`). `/api/speedcube/scramble` returns a
+random scramble; pass `{"kind": "last_layer"}` for a last-layer-only one. A solve takes about 0.05 s.
 
 ## Files
 

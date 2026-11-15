@@ -268,7 +268,7 @@
     const button = $('sc-solve');
     button.disabled = true; button.textContent = 'Solving…';
     try {
-      const result = await post('/api/speedcube/solve', {colors:colors.join(''), cross_color:$('sc-cross').value});
+      const result = await post('/api/speedcube/solve', {colors:colors.join(''), cross_color:$('sc-cross').value, last_layer:$('sc-last-layer').value});
       if (!result.valid) { validation = result; renderValidation(); renderNet(); return; }
       solution = result; renderSolution(); setMode('cfop');
       $('speedcube').querySelector('.sc-trainer').scrollIntoView({behavior:reduceMotion() ? 'auto' : 'smooth', block:'nearest'});
@@ -279,14 +279,17 @@
   function renderSolution() {
     const {cfop, short} = solution;
     $('sc-steps').dataset.filled = '1';
-    const stepCount = cfop.steps.filter(s => s.stage !== 'hold').length;
+    const stepCount = cfop.steps.filter(s => s.stage !== 'hold' && (s.moves.length || !cfop.last_layer_only)).length;
+    const method = cfop.last_layer === '2look' ? 'beginner 2-look last layer (10 algorithms)' : 'full OLL + PLL (1-look)';
     $('sc-summary').replaceChildren(
-      el('div', {}, el('small', {text:'CFOP (human method)'}), el('strong', {text:`${cfop.turns} moves`}), el('span', {text:`${stepCount} steps you can learn and recognise`})),
+      el('div', {}, el('small', {text:'CFOP (human method)'}), el('strong', {text:`${cfop.turns} moves`}), el('span', {text:`${stepCount} steps you can learn and recognise · ${method}`})),
       el('div', {}, el('small', {text:'Short computer solution'}), el('strong', {text:`${short.turns} moves`}), el('span', {text:'Kociemba two-phase search'})),
+      cfop.last_layer_only ? el('p', {class:'sc-ll-note', text:'Only the last layer is left: the white cross, the four F2L pairs and the middle layer are already solved, so this is pure last-layer practice. Switch "Last layer" between full and 2-look to compare.'}) : null,
       el('p', {class:'sc-muted', text:'A computer search finds far shorter solutions, but nobody can plan one in 15 seconds of inspection. CFOP uses more moves in short, recognisable chunks that fingers learn to run fast: top speedcubers average about 50–60 CFOP moves.'}));
     const list = el('ol', {class:'sc-step-list'});
     let offset = 0;
     cfop.steps.forEach((step, s) => {
+      if (cfop.last_layer_only && ['cross', 'f2l'].includes(step.stage)) return;  // nothing to do there
       const caseBadge = step.case ? el('span', {class:'sc-badge', text:step.case.name}) : null;
       const count = !step.moves.length ? 'nothing to do' : step.turns ? `${step.turns} move${step.turns === 1 ? '' : 's'}` : 'rotation only';
       list.append(el('li', {class:`sc-step ${step.stage}`, 'data-step':s},
@@ -435,16 +438,23 @@
   $('sc-photo').onchange = event => capturePhoto(event.target.files[0]);
   $('sc-solved').onclick = () => { resetScan(); $('sc-scramble-note').hidden = true; setColors(SOLVED); renderScanFaces(); };
   $('sc-clear').onclick = () => { resetScan(); $('sc-scramble-note').hidden = true; setColors(colors.map((c, i) => i % 9 === 4 ? c : '?')); renderScanFaces(); };
-  $('sc-scramble').onclick = async () => {
+  async function loadScramble(kind) {
     try {
-      const result = await post('/api/speedcube/scramble', {});
+      const result = await post('/api/speedcube/scramble', {kind});
       resetScan();
       setColors([...result.colors]);
       const note = $('sc-scramble-note'); note.hidden = false;
-      note.replaceChildren(document.createTextNode('To copy it onto a real cube, start solved with white on top and green in front, then do: '), el('code', {text:result.scramble}));
+      const intro = kind === 'last_layer'
+        ? 'Last-layer practice: everything but the top layer is solved. To set it up on a real cube, start solved, hold it with yellow on top and blue in front (white on the bottom), then do: '
+        : 'To copy it onto a real cube, start solved with white on top and green in front, then do: ';
+      note.replaceChildren(document.createTextNode(intro), el('code', {text:result.scramble}));
       renderScanFaces();
+      if (kind === 'last_layer') { await runValidation(); if (validation?.valid) solve(); }
     } catch (error) { $('sc-validation').textContent = error.message; }
-  };
+  }
+  $('sc-scramble').onclick = () => loadScramble('full');
+  $('sc-ll-scramble').onclick = () => loadScramble('last_layer');
+  $('sc-last-layer').onchange = () => { if (solution) solve(); };
   $('sc-text-load').onclick = () => {
     const text = $('sc-text').value.replace(/\s+/g, '').toUpperCase();
     if (!/^[WYROGB?]{54}$/.test(text)) { $('sc-validation').replaceChildren(el('p', {class:'sc-error', text:'Enter exactly 54 letters, each one of W Y R O G B.'})); return; }

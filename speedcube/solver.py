@@ -290,68 +290,9 @@ def _solve_pll(state):
     return best[0], best[1], best[2], best[3]
 
 
-def _turn_count(tokens):
-    return sum(1 for t in tokens if not m.is_rotation(t))
-
-
-def _step(stage, title, tokens, start, explanation, **extra):
-    states = m.states_after(start, tokens)
-    return {"stage": stage, "title": title, "moves": tokens, "notation": " ".join(tokens),
-            "turns": _turn_count(tokens), "explanation": explanation, "start": start,
-            "states": states, **extra}
-
-
-def _color(c):
-    return COLOR_NAMES[c]
-
-
-def cfop(colors: str, cross_color: str = "W", time_limit: float = 20.0) -> dict:
-    """Step-by-step CFOP solution for a validated colour layout.
-
-    ``cross_color`` is a colour letter, or "auto" for the colour with the shortest cross.
-    """
-    deadline = time.monotonic() + time_limit
-    if cross_color == "auto":
-        options = []
-        for c in m.centers(colors):
-            face = m.FACES[m.centers(colors).index(c)]
-            options.append((len(_solve_cross(m.apply(colors, TO_BOTTOM[face]))), c))
-        cross_color = min(options)[1]
-    center_colors = m.centers(colors)
-    if cross_color not in center_colors:
-        raise ValueError("cross colour must be one of the centre colours")
+def _last_layer_one_look(state):
+    """Full OLL then full PLL: two algorithms, 78 to learn."""
     steps = []
-    hold = TO_BOTTOM[m.FACES[center_colors.index(cross_color)]]
-    state = colors
-    after_hold = m.apply(state, hold)
-    held = m.centers(after_hold)
-    hold_text = (f"Hold the cube with {_color(held[3])} on the bottom, {_color(held[0])} on top and "
-                 f"{_color(held[2])} facing you. CFOP builds the first two layers from the bottom up, so the "
-                 f"{_color(cross_color)} cross starts on the bottom where you can see the side colours line up.")
-    steps.append(_step("hold", "Hold the cube", hold, state, hold_text))
-    state = after_hold
-
-    cross = _solve_cross(state)
-    steps.append(_step("cross", f"Cross · {_color(cross_color)}", cross, state,
-                       f"Bring the four {_color(cross_color)} edges to the bottom so each one's side colour matches "
-                       f"its side centre. This is the shortest possible cross ({len(cross)} moves); plan it during "
-                       "the 15-second inspection. Watch the side colours, not just the top colour."))
-    state = m.apply(state, cross)
-
-    pairs, state_after = _solve_f2l(state, deadline)
-    for n, pair in enumerate(pairs, 1):
-        tokens = pair["rotation"] + pair["moves"]
-        turn = (f"Turn the whole cube ({' '.join(pair['rotation'])}) so the {SLOT_NAMES[pair['slot']]} slot is at "
-                "the front right. " if pair["rotation"] else "")
-        steps.append(_step("f2l", f"F2L pair {n}", tokens, state,
-                           f"{turn}Join the {pair['corner']} corner with the {pair['edge']} edge and insert them "
-                           f"together into the front-right slot ({len(pair['moves'])} moves). This is the shortest "
-                           "insertion that keeps the cross and the earlier pairs intact; pairs are taken in the "
-                           "order that is quickest, which is how good solvers choose during look-ahead.",
-                           slot=pair["slot"], pair=[pair["corner"], pair["edge"]]))
-        state = m.apply(state, tokens)
-    assert state == state_after
-
     oll_case, oll_moves = _solve_oll(state)
     top = _color(state[4])
     if oll_case is None:
@@ -388,10 +329,183 @@ def cfop(colors: str, cross_color: str = "W", time_limit: float = 20.0) -> dict:
                            "corner stickers) and edge colours on the sides.",
                            case={"set": "PLL", "name": f"{name} perm"}))
         state = m.apply(state, tokens)
+    return steps, state
+
+
+def _best(state, algs, goal, posts=([],)):
+    """Shortest pre-AUF + algorithm (+ post-AUF) from ``algs`` [(label, tokens)] that reaches ``goal``."""
+    best = None
+    for pre in AUF:
+        for label, tokens in algs:
+            after = m.apply(state, pre + tokens)
+            for post in posts:
+                if goal(m.apply(after, post) if post else after):
+                    total = pre + tokens + post
+                    if best is None or len(total) < len(best[1]):
+                        best = (label, total, pre, post)
+    if best is None:
+        raise RuntimeError("last-layer case not recognised")
+    return best
+
+
+def _edges_oriented(state):
+    return all(state[i] == state[4] for i in (1, 3, 5, 7))
+
+
+def _top_oriented(state):
+    return all(c == state[4] for c in state[:9])
+
+
+def _corners_permuted(state):
+    """Top corners in place relative to each other: some U turn lines them all up."""
+    for post in AUF:
+        after = m.apply(state, post)
+        if all(after[9 * f] == after[9 * f + 4] == after[9 * f + 2] for f in (1, 2, 4, 5)):
+            return True
+    return False
+
+
+def _last_layer_two_look(state):
+    """Beginner last layer: cross, corners up, corners in place, edges in place (10 algorithms)."""
+    from .algorithms import TWO_LOOK_OLL_CORNERS, TWO_LOOK_OLL_EDGES, TWO_LOOK_PLL_CORNERS, TWO_LOOK_PLL_EDGES
+
+    steps, top = [], _color(state[4])
+
+    def setup_text(pre):
+        return f"First turn the top ({pre[0]}) so the case is held the way the algorithm expects. " if pre else ""
+
+    if _edges_oriented(state):
+        steps.append(_step("oll", f"OLL 1 of 2 · {top} cross", [], state,
+                           f"The {top} cross is already on top, so go straight to the corners.", case=None))
+    else:
+        label, tokens, pre, _ = _best(state, [(n, m.parse(a)) for n, a in TWO_LOOK_OLL_EDGES], _edges_oriented)
+        steps.append(_step("oll", f"OLL 1 of 2 · {top} cross ({label})", tokens, state,
+                           f"{setup_text(pre)}Make a {top} cross on top. Look only at the four {top} edge stickers on "
+                           f"top: a dot (none), an L shape (two next to each other, held at the back and left) or a "
+                           f"line (held left to right). This case is the {label.lower()}.",
+                           case={"set": "2-look OLL", "name": label}))
+        state = m.apply(state, tokens)
+
+    if _top_oriented(state):
+        steps.append(_step("oll", "OLL 2 of 2 · corners", [], state,
+                           f"All the {top} corners already face up.", case=None))
+    else:
+        label, tokens, pre, _ = _best(state, [(n, m.parse(a)) for n, a in TWO_LOOK_OLL_CORNERS], _top_oriented)
+        steps.append(_step("oll", f"OLL 2 of 2 · corners ({label})", tokens, state,
+                           f"{setup_text(pre)}Turn the {top} corners up. With the cross made there are 7 cases, "
+                           f"named after the {top} stickers on the sides; this one is the {label}. Sune and "
+                           "Anti-Sune come up most, so learn them first.",
+                           case={"set": "2-look OLL", "name": label}))
+        state = m.apply(state, tokens)
+
+    if _corners_permuted(state):
+        steps.append(_step("pll", "PLL 1 of 2 · corners", [], state,
+                           "The corners are already in the right places relative to each other "
+                           "(headlights on every side).", case=None))
+    else:
+        algs = [(f"{name}|{perm}", m.parse(a)) for name, perm, a in TWO_LOOK_PLL_CORNERS]
+        label, tokens, pre, _ = _best(state, algs, _corners_permuted)
+        name, perm = label.split("|")
+        where = ("Hold the side with the headlights (two matching corner stickers) on the left"
+                 if perm == "T" else "No side has headlights, so two diagonal corners need swapping")
+        steps.append(_step("pll", f"PLL 1 of 2 · corners ({perm} perm)", tokens, state,
+                           f"{setup_text(pre)}Put the corners in place. {where}, then do the {perm} perm. "
+                           f"Case: {name.lower()}.",
+                           case={"set": "2-look PLL", "name": f"{perm} perm"}))
+        state = m.apply(state, tokens)
+
+    if m.is_solved(state):
+        steps.append(_step("pll", "PLL 2 of 2 · edges", [], state, "Solved: the edges were already in place.", case=None))
+    else:
+        algs = [(n, m.parse(a)) for n, a in TWO_LOOK_PLL_EDGES] + [("AUF", [])]
+        label, tokens, pre, post = _best(state, algs, m.is_solved, posts=AUF)
+        finish = f" Finish with {post[0]} to line up the top layer." if post else ""
+        if label == "AUF":
+            steps.append(_step("pll", "PLL 2 of 2 · edges", tokens, state,
+                               f"The edges are already in place: just turn the top ({tokens[0]}).", case=None))
+        else:
+            steps.append(_step("pll", f"PLL 2 of 2 · edges ({label} perm)", tokens, state,
+                               f"{setup_text(pre)}Cycle the edges with the {label} perm. Look for a side whose "
+                               "edge already matches its corners (the solved bar) and hold it at the back for Ua "
+                               f"and Ub; H and Z have no solved bar.{finish}",
+                               case={"set": "2-look PLL", "name": f"{label} perm"}))
+        state = m.apply(state, tokens)
+    return steps, state
+
+
+def _turn_count(tokens):
+    return sum(1 for t in tokens if not m.is_rotation(t))
+
+
+def _step(stage, title, tokens, start, explanation, **extra):
+    states = m.states_after(start, tokens)
+    return {"stage": stage, "title": title, "moves": tokens, "notation": " ".join(tokens),
+            "turns": _turn_count(tokens), "explanation": explanation, "start": start,
+            "states": states, **extra}
+
+
+def _color(c):
+    return COLOR_NAMES[c]
+
+
+def cfop(colors: str, cross_color: str = "W", time_limit: float = 20.0, last_layer: str = "1look") -> dict:
+    """Step-by-step CFOP solution for a validated colour layout.
+
+    ``cross_color`` is a colour letter, or "auto" for the colour with the shortest cross.
+    ``last_layer`` is "1look" (full OLL and PLL) or "2look" (the beginner 10-algorithm set).
+    """
+    if last_layer not in ("1look", "2look"):
+        raise ValueError("last_layer must be '1look' or '2look'")
+    deadline = time.monotonic() + time_limit
+    if cross_color == "auto":
+        options = []
+        for c in m.centers(colors):
+            face = m.FACES[m.centers(colors).index(c)]
+            options.append((len(_solve_cross(m.apply(colors, TO_BOTTOM[face]))), c))
+        cross_color = min(options)[1]
+    center_colors = m.centers(colors)
+    if cross_color not in center_colors:
+        raise ValueError("cross colour must be one of the centre colours")
+    steps = []
+    hold = TO_BOTTOM[m.FACES[center_colors.index(cross_color)]]
+    state = colors
+    after_hold = m.apply(state, hold)
+    held = m.centers(after_hold)
+    hold_text = (f"Hold the cube with {_color(held[3])} on the bottom, {_color(held[0])} on top and "
+                 f"{_color(held[2])} facing you. CFOP builds the first two layers from the bottom up, so the "
+                 f"{_color(cross_color)} cross starts on the bottom where you can see the side colours line up.")
+    steps.append(_step("hold", "Hold the cube", hold, state, hold_text))
+    state = after_hold
+
+    last_layer_only = all(_slot_solved(state, slot) for slot in SLOTS) and not _solve_cross(state)
+    cross = _solve_cross(state)
+    steps.append(_step("cross", f"Cross · {_color(cross_color)}", cross, state,
+                       f"Bring the four {_color(cross_color)} edges to the bottom so each one's side colour matches "
+                       f"its side centre. This is the shortest possible cross ({len(cross)} moves); plan it during "
+                       "the 15-second inspection. Watch the side colours, not just the top colour."))
+    state = m.apply(state, cross)
+
+    pairs, state_after = _solve_f2l(state, deadline)
+    for n, pair in enumerate(pairs, 1):
+        tokens = pair["rotation"] + pair["moves"]
+        turn = (f"Turn the whole cube ({' '.join(pair['rotation'])}) so the {SLOT_NAMES[pair['slot']]} slot is at "
+                "the front right. " if pair["rotation"] else "")
+        steps.append(_step("f2l", f"F2L pair {n}", tokens, state,
+                           f"{turn}Join the {pair['corner']} corner with the {pair['edge']} edge and insert them "
+                           f"together into the front-right slot ({len(pair['moves'])} moves). This is the shortest "
+                           "insertion that keeps the cross and the earlier pairs intact; pairs are taken in the "
+                           "order that is quickest, which is how good solvers choose during look-ahead.",
+                           slot=pair["slot"], pair=[pair["corner"], pair["edge"]]))
+        state = m.apply(state, tokens)
+    assert state == state_after
+
+    ll_steps, state = (_last_layer_two_look if last_layer == "2look" else _last_layer_one_look)(state)
+    steps.extend(ll_steps)
     if not m.is_solved(state):
         raise RuntimeError("CFOP solution did not solve the cube")
     all_moves = [t for s in steps for t in s["moves"]]
-    return {"method": "CFOP", "cross_color": cross_color, "steps": steps,
+    return {"method": "CFOP", "cross_color": cross_color, "last_layer": last_layer,
+            "last_layer_only": last_layer_only, "steps": steps,
             "turns": _turn_count(all_moves), "moves": all_moves}
 
 
@@ -407,10 +521,10 @@ def short_solution(colors: str, faces: str) -> dict:
             "turns": len(tokens), "start": colors, "states": m.states_after(colors, tokens)}
 
 
-def solve(colors: str, cross_color: str = "W") -> dict:
+def solve(colors: str, cross_color: str = "W", last_layer: str = "1look") -> dict:
     colors = (colors or "").strip().upper()
     check = validate(colors)
     if not check["valid"]:
         return {"valid": False, "errors": check["errors"]}
     return {"valid": True, "errors": [], "start": colors,
-            "cfop": cfop(colors, cross_color), "short": short_solution(colors, check["faces"])}
+            "cfop": cfop(colors, cross_color, last_layer=last_layer), "short": short_solution(colors, check["faces"])}

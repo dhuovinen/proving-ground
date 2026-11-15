@@ -97,6 +97,7 @@ body[data-panel=speedcube] .limit-toggle,body[data-panel=speedcube] .seg[aria-la
 .sc-summary strong{display:block;font-size:26px;font-weight:500;color:var(--sc-accent)}
 .sc-summary span{font-size:12px;color:var(--muted)}
 .sc-summary p{grid-column:1/-1;margin:0 0 6px}
+.sc-ll-note{border:1px solid #ffb86b55;background:#ffb86b14;border-radius:8px;padding:8px 12px;font-size:13px;color:var(--text)}
 .sc-step-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .sc-step,.sc-short{border:1px solid var(--line);border-left:3px solid var(--line);border-radius:10px;padding:12px 14px;background:#132026}
 .sc-step.current,.sc-short.current{border-color:var(--sc-accent);box-shadow:0 0 0 1px #ffb86b33}

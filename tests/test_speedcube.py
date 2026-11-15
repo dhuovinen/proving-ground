@@ -14,7 +14,8 @@ sys.path.insert(0, str(ROOT))
 from speedcube import model as m  # noqa: E402
 from speedcube import solver  # noqa: E402
 from speedcube.algorithms import OLL, PLL  # noqa: E402
-from speedcube.api import handle, scramble, STANDARD  # noqa: E402
+from speedcube.api import handle, last_layer_scramble, scramble, STANDARD  # noqa: E402
+from speedcube.algorithms import TWO_LOOK_OLL_CORNERS, TWO_LOOK_OLL_EDGES, TWO_LOOK_PLL_CORNERS, TWO_LOOK_PLL_EDGES  # noqa: E402
 from speedcube.validate import validate  # noqa: E402
 
 SOLVED = m.solved_state(STANDARD)
@@ -24,6 +25,29 @@ BELOW_TOP = [i for i in range(54) if i not in TOP]
 
 def scrambled(seed, length=25):
     return m.apply(SOLVED, scramble(length, random.Random(seed)))
+
+
+_LAST_LAYER_STATES = None
+
+
+def last_layer_states():
+    """Every state with the first two layers solved (62,208 of them)."""
+    global _LAST_LAYER_STATES
+    if _LAST_LAYER_STATES is None:
+        generators = [m.parse(s) for s in ["U", "R U R' U R U2 R'", "R U R' U' R' F R2 U' R' U' R U R' F'",
+                                           "F R U R' U' F'"]]
+        seen, frontier = {SOLVED}, [SOLVED]
+        while frontier:
+            frontier = [t for s in frontier for g in generators if (t := m.apply(s, g)) not in seen and not seen.add(t)]
+        _LAST_LAYER_STATES = seen
+    return _LAST_LAYER_STATES
+
+
+def orientation_cases():
+    patterns = {}
+    for state in last_layer_states():
+        patterns.setdefault(tuple(state[i] == "W" for i in TOP), state)
+    return list(patterns.values())
 
 
 class ModelTests(unittest.TestCase):
@@ -64,10 +88,7 @@ class AlgorithmTests(unittest.TestCase):
             self.assertEqual(m.apply(SOLVED, alg)[:9], SOLVED[:9], f"PLL {name} must keep the top oriented")
 
     def test_sets_cover_every_last_layer_case(self):
-        generators = [m.parse(s) for s in ["U", "R U R' U R U2 R'", "R U R' U' R' F R2 U' R' U' R U R' F'", "F R U R' U' F'"]]
-        seen, frontier = {SOLVED}, [SOLVED]
-        while frontier:
-            frontier = [t for s in frontier for g in generators if (t := m.apply(s, g)) not in seen and not seen.add(t)]
+        seen = last_layer_states()
         self.assertEqual(len(seen), 62208)  # every last-layer state with F2L solved
         patterns = {}
         for state in seen:
@@ -84,6 +105,52 @@ class AlgorithmTests(unittest.TestCase):
                 used.add(result[0][0])
         self.assertEqual(used, {name for name, _e, _a in PLL})
         self.assertEqual(len({n for n, _g, _a in OLL}), 57)
+
+
+class LastLayerTests(unittest.TestCase):
+    def test_two_look_covers_every_case_and_uses_every_algorithm(self):
+        labels = set()
+        cases = orientation_cases() + [s for s in last_layer_states() if s[:9] == "W" * 9]
+        for state in cases:
+            steps, after = solver._last_layer_two_look(state)
+            self.assertTrue(m.is_solved(after))
+            self.assertEqual(len(steps), 4)
+            current = state
+            for step in steps:
+                self.assertEqual(step["start"], current)
+                current = m.apply(current, step["moves"])
+                if step["case"]:
+                    labels.add((step["case"]["set"], step["case"]["name"]))
+        expected = ({("2-look OLL", n) for n, _ in TWO_LOOK_OLL_EDGES + TWO_LOOK_OLL_CORNERS}
+                    | {("2-look PLL", f"{p} perm") for _n, p, _a in TWO_LOOK_PLL_CORNERS}
+                    | {("2-look PLL", f"{n} perm") for n, _a in TWO_LOOK_PLL_EDGES})
+        self.assertEqual(labels, expected)
+
+    def test_two_look_algorithms_keep_first_two_layers(self):
+        algs = [a for _n, a in TWO_LOOK_OLL_EDGES] + [a for _n, _p, a in TWO_LOOK_PLL_CORNERS]
+        for alg in algs:
+            after = m.apply(SOLVED, alg)
+            self.assertEqual([after[i] for i in BELOW_TOP], [SOLVED[i] for i in BELOW_TOP], alg)
+
+    def test_last_layer_scrambles_leave_only_the_top_layer(self):
+        rng = random.Random(11)
+        for _ in range(40):
+            moves = last_layer_scramble(rng)
+            held = m.apply(m.apply(SOLVED, "x2"), moves)  # yellow on top, blue in front
+            self.assertEqual([held[i] for i in BELOW_TOP], [m.apply(SOLVED, "x2")[i] for i in BELOW_TOP])
+            self.assertFalse(any(m.is_solved(m.apply(held, a)) for a in solver.AUF), "needs more than a U turn")
+            colors = m.apply(SOLVED, ["x2", *moves, "x2"])
+            for method in ("1look", "2look"):
+                cfop = solver.cfop(colors, "W", last_layer=method)
+                self.assertTrue(cfop["last_layer_only"])
+                self.assertEqual([s["moves"] for s in cfop["steps"][:2]], [["x2"], []])
+                self.assertTrue(all(not s["moves"] for s in cfop["steps"] if s["stage"] == "f2l"))
+                self.assertTrue(m.is_solved(m.apply(colors, cfop["moves"])))
+
+    def test_full_scrambles_are_not_last_layer_only(self):
+        self.assertFalse(solver.cfop(scrambled(1))["last_layer_only"])
+        with self.assertRaises(ValueError):
+            solver.cfop(SOLVED, last_layer="3look")
 
 
 class ValidationTests(unittest.TestCase):
@@ -211,6 +278,14 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(handle("/api/speedcube/solve", {"colors": 5})[0], 400)
         self.assertEqual(handle("/api/speedcube/solve", {"colors": SOLVED, "cross_color": "Q"})[0], 400)
         self.assertEqual(handle("/api/speedcube/nope", {})[0], 404)
+        status, body = handle("/api/speedcube/scramble", {"kind": "last_layer"})
+        self.assertEqual((status, body["kind"]), (200, "last_layer"))
+        self.assertEqual(m.apply(SOLVED, ["x2", *body["scramble"].split(), "x2"]), body["colors"])
+        status, body = handle("/api/speedcube/solve", {"colors": body["colors"], "last_layer": "2look"})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["cfop"]["last_layer_only"])
+        self.assertEqual(body["cfop"]["last_layer"], "2look")
+        self.assertEqual(handle("/api/speedcube/solve", {"colors": SOLVED, "last_layer": "x"})[0], 400)
 
     def test_scramble_avoids_redundant_turns(self):
         moves = scramble(200, random.Random(5))

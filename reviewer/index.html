@@ -221,7 +221,7 @@
         </div>
         <div class="sc-palette" id="sc-palette" role="radiogroup" aria-label="Paint colour"></div>
         <div id="sc-net" class="sc-net" aria-label="Unfolded cube, tap a sticker to change its colour"></div>
-        <div class="sc-row sc-tools"><button type="button" id="sc-solved">Solved cube</button><button type="button" id="sc-clear">Clear stickers</button><button type="button" id="sc-scramble">Random scramble</button></div>
+        <div class="sc-row sc-tools"><button type="button" id="sc-solved">Solved cube</button><button type="button" id="sc-clear">Clear stickers</button><button type="button" id="sc-scramble">Random scramble</button><button type="button" id="sc-ll-scramble" title="White cross, F2L and middle layer solved; only the top layer left">Last-layer scramble</button></div>
         <p id="sc-scramble-note" class="sc-scramble-note" hidden></p>
         <details class="sc-text"><summary>Type or paste the 54 letters</summary><p class="sc-muted">Letters W Y R O G B, faces in the order Up, Right, Front, Down, Left, Back; each face read row by row (Up with the back edge at the top, Down with the front edge at the top).</p><textarea id="sc-text" rows="2" maxlength="80" spellcheck="false" aria-label="Cube as 54 colour letters"></textarea><button type="button" id="sc-text-load">Load letters</button></details>
         <div id="sc-validation" class="sc-validation" aria-live="polite"></div>
@@ -236,7 +236,7 @@
       </article>
     </div>
     <article class="sc-card sc-solution">
-      <div class="sc-card-head"><h2><span class="sc-num">3</span>Solution</h2><div class="sc-row"><label class="sc-cross-pick">Cross colour<select id="sc-cross"><option value="W">White (standard)</option><option value="Y">Yellow</option><option value="R">Red</option><option value="O">Orange</option><option value="G">Green</option><option value="B">Blue</option><option value="auto">Any — shortest cross</option></select></label><button type="button" id="sc-solve" class="primary" disabled>Solve</button></div></div>
+      <div class="sc-card-head"><h2><span class="sc-num">3</span>Solution</h2><div class="sc-row"><label class="sc-cross-pick">Cross colour<select id="sc-cross"><option value="W">White (standard)</option><option value="Y">Yellow</option><option value="R">Red</option><option value="O">Orange</option><option value="G">Green</option><option value="B">Blue</option><option value="auto">Any — shortest cross</option></select></label><label class="sc-cross-pick">Last layer<select id="sc-last-layer"><option value="1look">Full OLL + PLL</option><option value="2look">Beginner 2-look</option></select></label><button type="button" id="sc-solve" class="primary" disabled>Solve</button></div></div>
       <div id="sc-summary" class="sc-summary"></div>
       <div id="sc-steps" class="sc-steps"><p class="sc-muted">Enter a valid cube and press Solve.</p></div>
       <div id="sc-short" class="sc-short" hidden></div>
