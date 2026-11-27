@@ -26,6 +26,12 @@ DETAILED_ATTEMPTS = 3
 ATTEMPT_CHARS = 280  # A prior attempt's approach is a short summary in prompts.
 BRIEF_ATTEMPT_CHARS = 110  # In a compact history, attempts not shown in full keep only this much.
 TRIED_CHARS = 200  # Each approach put off limits at escalation level 3 and above.
+RECENT_SHOWN = 6  # The exploration map shows this many latest attempts in full.
+FAMILY_APPROACH_CHARS = 240
+IDEA_CHARS, IDEAS_SHOWN = 200, 8  # Alternatives attempts weighed but did not build.
+TIE_DIFF_LINES = 80  # A brief tie shows its difference from the best only when it is at most this long.
+CONSIDERED_LINE = ('2. One line starting "CONSIDERED:" that names the main alternatives you weighed but did not '
+                   "implement, and why,\n   in at most two sentences. Later attempts will see it, so ideas are not lost.")
 CHECK_PROBLEMS = 2  # The quick check runs a solver on the first example problems only.
 # The quick check also runs the last check problem with this short limit, so a solver gives up at once and
 # its give-up path runs: a crash there would otherwise show only after the full limit, or not at all when the
@@ -612,6 +618,126 @@ class ReviewWorkflow:
         return [{"label": f"Version {v['number']}", "approach": v.get("changes") or v["title"], "sha256": v["sha256"]}
                 for v in chain]
 
+    def example_outcomes(self, sha, seconds=None):
+        """{example number: (solved, moves, reason)} for a scored solver, from its benchmark at this limit."""
+        seconds = self.time_limit(seconds)
+        report = self.benchmark_report(sha, seconds) if sha else None
+        if not report or not self.cases_path.exists():
+            return {}
+        practice = self.practice_names()
+        shown = [c for c in self.cases()[0] if c["name"] in practice]
+        results = {r["name"]: r for r in report["results"]}
+        found = {}
+        for number, case in enumerate(shown, 1):
+            result = results.get(case["name"])
+            if result and result.get("input") == case_input(case, seconds):
+                found[number] = (bool(result.get("verified")), result.get("solution_length"), result.get("reason"))
+        return found
+
+    @staticmethod
+    def ranges(numbers):
+        """[1, 2, 3, 5] -> "P1–P3, P5"."""
+        numbers, parts, start = sorted(numbers), [], None
+        for i, n in enumerate(numbers):
+            start = n if start is None else start
+            if i + 1 == len(numbers) or numbers[i + 1] != n + 1:
+                parts.append(f"P{start}" if start == n else f"P{start}–P{n}")
+                start = None
+        return ", ".join(parts)
+
+    def example_pattern(self, outcomes):
+        """One line: which examples a solver solved (with the move range) and why the rest were not."""
+        if not outcomes:
+            return "examples not measured"
+        solved = [n for n, (ok, _, _) in outcomes.items() if ok]
+        moves = [m for n, (ok, m, _) in outcomes.items() if ok and m is not None]
+        parts = []
+        if solved:
+            span = f" ({min(moves)}–{max(moves)} moves)" if moves and min(moves) != max(moves) else (
+                f" ({moves[0]} moves)" if moves else "")
+            parts.append(f"solved {self.ranges(solved)}{span}")
+        failed = {}
+        for n, (ok, _, reason) in outcomes.items():
+            if not ok:
+                why = "time limit" if reason == "time_limit_exceeded" else (reason or "failed").replace("_", " ")
+                failed.setdefault(why, []).append(n)
+        parts += [f"{why} {self.ranges(ns)}" for why, ns in failed.items()]
+        return "; ".join(parts) if parts else "no examples solved"
+
+    def exploration_block(self, attempts, families, seconds=None):
+        """Prior attempts as a map: approach families with their example-problem patterns, the
+        alternatives attempts weighed but did not build, and the latest attempts in full.
+
+        attempts: as for attempts_block, plus optional considered (text) and family (letter).
+        families: lists of attempts that share much of their code, oldest family first.
+        Only example-problem results are described; undisclosed problems appear nowhere here.
+        """
+        if not attempts:
+            return ""
+        seconds = self.time_limit(seconds)
+        outcomes = {a["sha256"]: self.example_outcomes(a["sha256"], seconds) for a in attempts if a.get("sha256")}
+        text = (f"\n\nEXPLORATION SO FAR ({len(attempts)} attempts)\n"
+                "Results below are on the example problems only (P1–P10 above). The score that decides is on the "
+                "unshown problems; the current best's score on those is given with its code.\n")
+        if families:
+            text += "\nApproach families (attempts grouped by how much of their code they share):\n"
+        for family in families:
+            letter = family[0]["family"]
+            measured = [a for a in family if outcomes.get(a["sha256"])]
+
+            def strength(a):
+                found = outcomes.get(a["sha256"]) or {}
+                return (sum(ok for ok, _, _ in found.values()), -sum(m or 0 for ok, m, _ in found.values() if ok))
+            lead = max(family, key=lambda a: (bool(a.get("kept")), strength(a)))
+            kept = sum(bool(a.get("kept")) for a in family)
+            solved_by = {}
+            for a in measured:
+                for n, (ok, _, _) in outcomes[a["sha256"]].items():
+                    solved_by.setdefault(n, 0)
+                    solved_by[n] += ok
+            numbers = sorted(solved_by)
+            always = [n for n in numbers if solved_by[n] == len(measured)]
+            never = [n for n in numbers if solved_by[n] == 0]
+            some = [n for n in numbers if 0 < solved_by[n] < len(measured)]
+            pattern = "; ".join(p for p in (always and f"every one solved {self.ranges(always)}",
+                                            some and "some solved " + ", ".join(f"P{n} ({solved_by[n]})" for n in some),
+                                            never and f"none solved {self.ranges(never)}") if p)
+            best_examples = strength(lead)[0] if outcomes.get(lead["sha256"]) else None
+            text += (f"Family {letter}: {len(family)} attempt{'s' if len(family) != 1 else ''} "
+                     f"({family[0]['label']} to {family[-1]['label']}"
+                     + (f", {kept} became the best" if kept else "") + ")"
+                     + (f"; strongest {lead['label']}, {best_examples}/{len(outcomes[lead['sha256']])} examples" if best_examples is not None else "")
+                     + f"\n  Approach ({lead['label']}): {clip(lead.get('approach'), FAMILY_APPROACH_CHARS) or 'no description'}\n"
+                     + (f"  Examples ({len(measured)} measured at this time limit): {pattern}\n" if pattern else ""))
+        unscored = [a for a in attempts if not a.get("sha256")]
+        if unscored:
+            kinds = {}
+            for a in unscored:
+                kinds[a.get("outcome") or "not scored"] = kinds.get(a.get("outcome") or "not scored", 0) + 1
+            text += (f"Not scored: {len(unscored)} attempt{'s' if len(unscored) != 1 else ''} ("
+                     + "; ".join(f"{n} {k}" for k, n in kinds.items()) + ").\n")
+        ideas, seen = [], set()
+        for a in reversed(attempts):
+            idea = " ".join((a.get("considered") or "").split())
+            if idea and idea.lower() not in seen:
+                seen.add(idea.lower())
+                ideas.append((a["label"], idea))
+            if len(ideas) == IDEAS_SHOWN:
+                break
+        if ideas:
+            text += "\nAlternatives weighed but not built (most recent first):\n" + "".join(
+                f"- {label}: {clip(idea, IDEA_CHARS)}\n" for label, idea in ideas)
+        text += f"\nLatest {min(RECENT_SHOWN, len(attempts))} attempts:\n"
+        for a in attempts[-RECENT_SHOWN:]:
+            outcome = f" ({a['outcome']})" if a.get("outcome") else ""
+            family = f", family {a['family']}" if a.get("family") else ""
+            text += f"{a['label']}{outcome}{family}: {clip(a.get('approach'), ATTEMPT_CHARS) or 'no description'}\n"
+            if a.get("sha256") and outcomes.get(a["sha256"]):
+                text += f"  Examples: {self.example_pattern(outcomes[a['sha256']])}\n"
+            if a.get("considered"):
+                text += f"  Considered: {clip(a['considered'], IDEA_CHARS)}\n"
+        return text
+
     def attempts_block(self, attempts, *, best_sha=None, details=True, keep_recent=None, seconds=None):
         """Each prior attempt's short description and score, with recent example-problem detail.
 
@@ -691,7 +817,7 @@ class ReviewWorkflow:
 
     def prompt(self, *, version_id=None, from_scratch=False, include_examples=True, include_attempts=True,
                attempts=None, tie=None, stale_loops=0, edit_mode=False, keep_recent=None, seconds=None,
-               level=None, tried=None, trial=None, overall_version_id=None):
+               level=None, tried=None, trial=None, overall_version_id=None, families=None, brief_tie=False):
         """Build a generation prompt: the problem, the current best solution and its score, and evidence.
 
         With no best solution it rests on the problem statement and the examples alone.
@@ -707,7 +833,9 @@ class ReviewWorkflow:
         code (overall_version_id names it, for its score) and asks for a fresh start. Left out, it
         is 1 whenever stale_loops > 0, as before. trial ({"left", "of"}) marks version_id as a trial
         solution: a different approach given extra attempts, scored against its own best while the
-        overall best (overall_version_id) stays as it is.
+        overall best (overall_version_id) stays as it is. families (lists of attempts, see
+        exploration_block) replaces the attempt list with an exploration map and asks each reply for a
+        CONSIDERED: line. brief_tie shows a tie's approach, examples and only a short difference.
         """
         for name, value in (("from_scratch", from_scratch), ("include_examples", include_examples),
                             ("include_attempts", include_attempts)):
@@ -758,7 +886,9 @@ class ReviewWorkflow:
         body = "\n" + self.task_statement(seconds) + "\n"
         if include_examples:
             body += self.practice_block(best, seconds)
-        if include_attempts:
+        if include_attempts and families is not None:
+            body += self.exploration_block(attempts or [], families, seconds)
+        elif include_attempts:
             if attempts is None:
                 attempts = self.lineage(best["id"]) if best else []
             body += self.attempts_block(attempts, best_sha=best["sha256"] if best else None, details=include_examples,
@@ -768,6 +898,8 @@ class ReviewWorkflow:
             body += ("\n\n" + ("TRIAL SOLUTION" if trial else "CURRENT BEST SOLUTION") + "\nScore: " + (self.hidden_text(report) if report else "not measured yet")
                      + ".\n```python\n" + best["code"].rstrip("\n") + "\n```\n")
         second = EDIT_FORMAT if edit_mode and best else "2. The complete Python module in a single ```python code block."
+        if families is not None:
+            second = CONSIDERED_LINE + "\n3." + second[2:]
         response = f"""
 RESPONSE FORMAT
 Reply in exactly this order, with nothing else:
@@ -775,7 +907,7 @@ Reply in exactly this order, with nothing else:
    in at most three sentences. Later attempts will see it next to this attempt's score.
 {second}
 """
-        tie_block = self.tie_block(best, tie) if best and tie else ""
+        tie_block = self.tie_block(best, tie, brief=brief_tie, seconds=seconds) if best and tie else ""
         prompt = head + body + tie_block + response
         tie_included = bool(tie_block)
         if len(prompt) > MAX_PROMPT and tie_block:  # Very long solvers: the required parts still fit.
@@ -785,10 +917,20 @@ Reply in exactly this order, with nothing else:
                 "template_sha256": self.template_sha256(), "tie_included": tie_included,
                 "time_limit_seconds": seconds}
 
-    def tie_block(self, best, tie):
+    def tie_block(self, best, tie, brief=False, seconds=None):
         code = tie["code"].rstrip("\n")
         diff = "\n".join(difflib.unified_diff(best["code"].splitlines(), code.splitlines(),
                                               "current_best.py", "tied_solution.py", lineterm=""))
+        if brief:
+            changed = sum(1 for line in diff.splitlines() if line[:1] in "+-" and line[:3] not in ("+++", "---"))
+            outcomes = self.example_outcomes(tie.get("sha256"), seconds)
+            text = (f"\n\nTIED SOLUTION\n{tie['label']} scored exactly the same as the current best, so it did not replace "
+                    f"it. Its approach: {clip(tie.get('approach'), ATTEMPT_CHARS) or 'no description'}\n"
+                    + (f"Examples: {self.example_pattern(outcomes)}\n" if outcomes else ""))
+            if len(diff.splitlines()) <= TIE_DIFF_LINES:
+                return text + f"Its difference from the current best:\n```diff\n{diff}\n```\n"
+            return text + (f"Its code differs from the current best in {changed} changed lines and is not shown; "
+                           "submitting it again would not count as a new attempt.\n")
         return (f"\n\nTIED SOLUTION\n{tie['label']} scored exactly the same as the current best. A tie does not replace "
                 "the current best, so its code and its difference from the current best are below. "
                 "You may build on either one if you think it could help make progress.\n"

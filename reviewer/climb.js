@@ -38,7 +38,7 @@ function startText(run){
   return run.start.kind==='version'?`${foundationText(run.start)} (saved version)`:'No code';
 }
 // How each loop runs. The same controls appear in the new-climb and continue forms.
-const PROCESS_OFF={repair:false,edit_mode:false,compact_history:false,confirm_margin_seconds:0,samples:1,escalation:false,escalate_temperature:false,trial_loops:0};
+const PROCESS_OFF={repair:false,edit_mode:false,compact_history:false,confirm_margin_seconds:0,samples:1,escalation:false,escalate_temperature:false,trial_loops:0,exploration_map:false,brief_tie:false};
 const processBox=name=>document.querySelector(`[data-process="${name}"]`);
 function readProcess(box){
   const q=n=>box.querySelector(`[data-p="${n}"]`),margin=Number(q('margin').value);
@@ -47,7 +47,8 @@ function readProcess(box){
   if(!(Number.isInteger(samples)&&samples>=1&&samples<=8))throw new Error('Samples per loop must be a whole number from 1 to 8.');
   if(!(Number.isInteger(trial)&&trial>=0&&trial<=20))throw new Error('Trial loops must be a whole number from 1 to 20.');
   return {repair:q('repair').checked,edit_mode:q('edit_mode').checked,compact_history:q('compact_history').checked,confirm_margin_seconds:q('confirm').checked?margin:0,
-    samples,escalation:q('escalation').checked,escalate_temperature:q('escalation').checked&&q('escalate_temperature').checked,trial_loops:trial};
+    samples,escalation:q('escalation').checked,escalate_temperature:q('escalation').checked&&q('escalate_temperature').checked,trial_loops:trial,
+    exploration_map:q('exploration_map').checked,brief_tie:q('brief_tie').checked};
 }
 function fillProcess(box,p){
   p={...PROCESS_OFF,...(p||{})};const q=n=>box.querySelector(`[data-p="${n}"]`);
@@ -56,11 +57,12 @@ function fillProcess(box,p){
   q('multi').checked=p.samples>1;if(p.samples>1)q('samples').value=p.samples;
   q('escalation').checked=p.escalation;q('escalate_temperature').checked=p.escalate_temperature;
   q('trial').checked=p.trial_loops>0;if(p.trial_loops>0)q('trial_loops').value=p.trial_loops;
+  q('exploration_map').checked=p.exploration_map;q('brief_tie').checked=p.brief_tie;
 }
 function processText(p){
   p={...PROCESS_OFF,...(p||{})};
   return [p.repair&&'quick check and repair',p.confirm_margin_seconds>0&&`close calls re-checked (${p.confirm_margin_seconds} s)`,p.edit_mode&&'edits to the best',p.compact_history&&'compact history',
-    p.samples>1&&`best of ${p.samples} samples`,p.escalation&&(p.escalate_temperature?'escalating invitations and temperature':'escalating invitations'),p.trial_loops>0&&`${p.trial_loops}-loop trials`].filter(Boolean).join(', ')||'no quick check, re-check or edits';
+    p.samples>1&&`best of ${p.samples} samples`,p.escalation&&(p.escalate_temperature?'escalating invitations and temperature':'escalating invitations'),p.trial_loops>0&&`${p.trial_loops}-loop trials`,p.exploration_map&&'exploration map',p.brief_tie&&'brief ties'].filter(Boolean).join(', ')||'no quick check, re-check or edits';
 }
 const sameProcess=(a,b)=>Object.keys(PROCESS_OFF).every(k=>({...PROCESS_OFF,...a})[k]===({...PROCESS_OFF,...b})[k]);
 function loopNotes(r){ // What happened to a loop's code beyond the plain prompt -> reply -> benchmark.
@@ -441,7 +443,7 @@ async function showClimbLoop(id,number){
     const sizes=[sizeFacts(data.metrics?.call,'Sizes'),sizeFacts(data.metrics?.repair,'Repair call')].filter(Boolean);
     view.replaceChildren(...[el('h3',{text:`Loop ${climbDetail?loopName(climbDetail,number):number}`}),number===1&&climbDetail?.origin_text&&el('p',{class:'note',text:`First loop of ${lineName(climbDetail)}, ${climbDetail.origin_text}.`}),el('p',{class:'note',text:facts.join(' · ')}),
       ...sizes.map(text=>el('p',{class:'note',text})),el('p',{class:'note mono',text:data.folder}),
-      r.approach&&el('p',{},el('b',{text:'Approach: '}),r.approach),repairText&&el('p',{},el('b',{text:'Quick check and repair: '}),repairText),confirmText&&el('p',{},el('b',{text:'Re-check: '}),confirmText),
+      r.approach&&el('p',{},el('b',{text:'Approach: '}),r.approach),r.considered&&el('p',{},el('b',{text:'Considered but not built: '}),r.considered),repairText&&el('p',{},el('b',{text:'Quick check and repair: '}),repairText),confirmText&&el('p',{},el('b',{text:'Re-check: '}),confirmText),
       section('Prompt sent',data.prompt),section('Model reply',data.reply),section('Thinking',data.reasoning),
       section('Crash on the quick check',r.crash),section('Code before repair',data.original_code),section('Repair prompt',data.repair_prompt),section('Repair reply',data.repair_reply),section('Repair thinking',data.repair_reasoning),section(data.original_code?'Solver code (as scored)':'Solver code',data.code),
       r.version_id&&el('div',{class:'button-row'},el('button',{type:'button',class:'small',text:`Compare ${versionText(r.version_id,r.version_number)} in Benchmark`,onclick:()=>{const parent=r.parent_version_id;showLimit(limitOf(climbDetail));setPicks(parent?[parent,r.version_id]:[r.version_id]);selectPanel('benchmark');}}),

@@ -590,6 +590,24 @@ Three more options are for climbs that have stalled:
   - Trial loops count as loops without improvement. `run.trial` is the trial in progress,
     and `run.trials` lists finished ones with their result (`adopted` or `discarded`).
 
+Two options keep prompts short while still showing what has been explored:
+
+- **Exploration map** (`exploration_map`). This replaces the list of prior attempts.
+  - Scored attempts are grouped into approach families. An attempt joins the family whose
+    latest 3 members it shares the most code with, if that's at least 40%.
+  - Each family gets one line: how many attempts it has, its strongest member's approach,
+    and which example problems every member, some members or no member solved.
+  - The map also lists the last 8 alternatives that replies weighed but didn't build. Each
+    reply is asked for a `CONSIDERED:` line, which is kept in `record.considered`.
+  - The latest 6 attempts are shown in full, each with the example problems it solved, e.g.
+    "solved P1–P5 (3–10 moves); time limit P6–P10".
+  - Only example-problem results appear in the map. The score on the unshown problems is
+    given once, with the current best's code, as the bar to beat.
+- **Brief ties** (`brief_tie`). A tied solution is shown by its approach, its example
+  results and its difference from the best when that's at most 80 lines, not its whole
+  code. On 6 Nov the climb was set to supply both codes on a tie; this option turns that
+  off for a stretch.
+
 The re-check only protects the score. The other options change how the model is asked, so
 compare them as their own stretch of loops or branch, not mixed into an earlier stretch.
 
@@ -625,7 +643,8 @@ uv run hill_climb.py --continue 20261107-081847-40242c --loops 20
 Add `--start-version <id>`, `--stagnation-after <n>` (0 turns the creativity invitation
 off), `--no-attempts`, `--no-examples`, `--thinking on|off|default` (`--thinking-off` still works), `--temperature`, `--max-tokens`
 or `--timeout` as needed. The process options are `--repair`, `--edit-mode`,
-`--compact-history`, `--escalation`, `--escalate-temperature` (each with a `--no-` form),
+`--compact-history`, `--escalation`, `--escalate-temperature`, `--exploration-map`, `--brief-tie`
+(each with a `--no-` form),
 `--confirm-margin <seconds>`, `--samples <n>` and `--trial-loops <n>`; with
 `--continue` they change only the options given. `--solve-seconds 5|30` (default 5) sets a
 new climb's time limit per problem; a continued climb keeps its own. Ctrl+C stops following; the run continues in the reviewer. While
@@ -635,8 +654,8 @@ Reviewer API: `GET /api/climbs`, `/api/climb/<id>`, `/api/climb/<id>/loop/<n>`; 
 `/api/climb-start` (`loops`, `provider`, `model`, optional `label`, `base_url`,
 `start_version_id`, `stagnation_after`, `include_attempts`, `include_examples` and the
 model settings, `inherit_history`, `repair`, `edit_mode`, `compact_history`,
-`confirm_margin_seconds`, `samples`, `escalation`, `escalate_temperature`, `trial_loops` and `max_time_seconds`, 5 or 30, default 30), `/api/climb-continue` (`run_id`, `loops`, optional
-`model_settings` and `process`, an object with any of those eight options),
+`confirm_margin_seconds`, `samples`, `escalation`, `escalate_temperature`, `trial_loops`, `exploration_map`, `brief_tie` and `max_time_seconds`, 5 or 30, default 30), `/api/climb-continue` (`run_id`, `loops`, optional
+`model_settings` and `process`, an object with any of those ten options),
 `/api/climb-stop` (`run_id`), `/api/climb-resume` (`run_id`), `/api/climb-archive` (`run_id`
 or `run_ids`, optional `archived`, default true), `/api/climb-delete` (`run_id` or `run_ids`), `/api/climb-move` (`run_id` or `run_ids`, optional absolute `destination` folder; returns `moved_to`). Run summaries include
 `line_label` (E7.2), `origin_text`, `offset`, `root_id`, `parent`, `foundation`, `segments`, `process`, `time_limit_seconds`, the best-so-far

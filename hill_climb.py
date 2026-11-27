@@ -34,7 +34,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from contextlib import contextmanager
 
 from candidate_versions import validate_source
-from model_client import is_loopback
+from model_client import extract_considered, is_loopback
 from review_workflow import LEGACY_TIME_LIMIT, TIME_LIMITS
 
 ROOT = Path(__file__).resolve().parent
@@ -69,8 +69,15 @@ OUTCOME_TEXT = {"first": "became the current best", "improved": "improved the sc
 # trial_loops: a scored attempt that is worse but substantially different from the best (code
 #   similarity below TRIAL_SIMILARITY, at least one hidden problem solved) gets this many loops of
 #   its own, compared with its own best; it replaces the best only by beating it. 0 turns this off.
+# exploration_map: prior attempts shown as approach families (code similarity at least
+#   FAMILY_SIMILARITY) with the example problems each solved, alternatives weighed but not built
+#   (each reply's CONSIDERED: line, which the prompt then asks for), and the latest attempts in full.
+# brief_tie: a tie is shown by its approach, examples and a short difference, not its whole code.
 PROCESS_DEFAULTS = {"repair": False, "edit_mode": False, "compact_history": False, "confirm_margin_seconds": 0,
-                    "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0}
+                    "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0,
+                    "exploration_map": False, "brief_tie": False}
+FAMILY_SIMILARITY = 0.4
+FAMILY_COMPARE = 3  # An attempt is compared with each family's latest members, so families can drift.
 MAX_SAMPLES = 8
 MAX_TRIAL_LOOPS = 20
 # 1 invites creativity; 2 asks for several strategies to be weighed first; 3 also puts recent
@@ -87,7 +94,8 @@ EDIT_BLOCK = re.compile(r"^<{5,9} ?SEARCH[^\n]*\n(.*?)^={5,9}[ \t]*\n(.*?)^>{5,9
 def process_from(params, current=None):
     """Validated process options: current ones (or the defaults) with any given in params changed."""
     process = {**PROCESS_DEFAULTS, **(current or {})}
-    for name in ("repair", "edit_mode", "compact_history", "escalation", "escalate_temperature"):
+    for name in ("repair", "edit_mode", "compact_history", "escalation", "escalate_temperature", "exploration_map",
+                 "brief_tie"):
         if params.get(name) is not None:
             if type(params[name]) is not bool:
                 raise ValueError(f"{name} must be true or false")
@@ -230,6 +238,7 @@ class HillClimb:
         # Climbs run side by side, each on its own thread: run id -> {run, progress, stop, thread}.
         self.workers, self.local, self.thread = {}, threading.local(), None
         self.gate = MachineGate()
+        self.similar = {}  # (sha, sha) -> similarity of two saved solvers, for approach families.
         self.runs = {}
         for path in sorted(self.directory.glob("*/run.json")):
             run = json.loads(path.read_text())
@@ -683,6 +692,7 @@ class HillClimb:
                   "reasoning_chars": len(reply["reasoning"]),  # 0 shows the setting asked for thinking but none came back.
                   "model_log_id": reply["id"], "model_seconds": reply["elapsed_seconds"], "usage": reply["usage"],
                   "finish_reason": reply["finish_reason"], "approach": reply["approach"],
+                  "considered": extract_considered(reply["content"]) if process["exploration_map"] else "",
                   "domain_terms": sorted({term.lower() for term in terms}), "version_id": None, "version_number": None,
                   "sha256": None, "score": None, "benchmark_seconds": None, "process": process,
                   "change": {k: v for k, v in change.items() if k != "error"}}
@@ -844,12 +854,15 @@ class HillClimb:
         offset = self.offset(run) if inherit else 0
         history = (self.inherited(run) if inherit else []) + [(offset + r["loop"], r) for r in run["loops"]]
         attempts = [{"label": f"Attempt {number}", "outcome": OUTCOME_TEXT[r["outcome"]], "approach": r["approach"],
-                     "sha256": r["sha256"] if r["score"] else None, "kept": r["outcome"] in ("first", "improved")}
+                     "sha256": r["sha256"] if r["score"] else None, "kept": r["outcome"] in ("first", "improved"),
+                     "considered": r.get("considered"), "version_id": r.get("version_id") if r["score"] else None}
                     for number, r in history]
         process = self.process(run)
+        families = self.families(attempts) if process["exploration_map"] else None
         if run["tie"] and not trial:
-            tie = {"label": f"Attempt {offset + run['tie']['loop']}",
-                   "code": self.problem.versions.get(run["tie"]["version_id"])["code"]}
+            tied = self.problem.versions.get(run["tie"]["version_id"])
+            tie = {"label": f"Attempt {offset + run['tie']['loop']}", "code": tied["code"],
+                   "approach": tied.get("changes"), "sha256": tied["sha256"]}
         # Level 3 and above name the recent attempts that did not improve, newest last.
         tried = [(f"Attempt {number}", r["approach"]) for number, r in history
                  if r["outcome"] not in ("first", "improved") and r.get("approach")][-TRIED_SHOWN:] if level >= 3 else None
@@ -861,9 +874,45 @@ class HillClimb:
                                        keep_recent=KEEP_RECENT if process["compact_history"] else None,
                                        seconds=self.limit(run), level=level, tried=tried,
                                        trial={"left": trial["left"], "of": trial["of"]} if trial else None,
-                                       overall_version_id=run["best"]["version_id"] if run["best"] else None)
+                                       overall_version_id=run["best"]["version_id"] if run["best"] else None,
+                                       families=families, brief_tie=process["brief_tie"])
         except ValueError as error:  # A prompt that would disclose a scoring problem must not be sent.
             raise Paused(str(error)) from None
+
+    def families(self, attempts):
+        """Group scored attempts by shared code, oldest first; each attempt gets its family letter.
+
+        An attempt joins the family whose latest members it is most similar to, when that similarity
+        is at least FAMILY_SIMILARITY; otherwise it starts a new family. Unscored attempts join none.
+        """
+        groups = []
+        for attempt in attempts:
+            if not attempt.get("version_id"):
+                continue
+            try:
+                code = self.problem.versions.get(attempt["version_id"])["code"]
+            except (ValueError, KeyError, OSError):
+                continue
+            attempt["_code"] = code
+            closest, chosen = 0, None
+            for group in groups:
+                for member in group[-FAMILY_COMPARE:]:
+                    key = (member["sha256"], attempt["sha256"])
+                    if key not in self.similar:
+                        self.similar[key] = similarity(member["_code"], code)
+                    if self.similar[key] > closest:
+                        closest, chosen = self.similar[key], group
+            if chosen is not None and closest >= FAMILY_SIMILARITY:
+                chosen.append(attempt)
+            else:
+                groups.append([attempt])
+        letters = [chr(ord("A") + i) if i < 26 else f"F{i + 1}" for i in range(len(groups))]
+        for letter, group in zip(letters, groups):
+            for attempt in group:
+                attempt["family"] = letter
+        for attempt in attempts:
+            attempt.pop("_code", None)
+        return groups
 
     def call_model(self, run, prompt, temperature=None):
         params = {**{k: run["model"][k] for k in MODEL_FIELDS if k in run["model"]}, "prompt": prompt, "origin": "climb"}
@@ -1341,7 +1390,9 @@ def main():
                        ("edit-mode", "ask for edits to the current best instead of a whole new module"),
                        ("compact-history", f"shorten older attempts; keep improvements and the last {KEEP_RECENT} in full"),
                        ("escalation", "let the creativity invitation grow in steps while a stretch goes without improving"),
-                       ("escalate-temperature", f"with escalation, add {TEMPERATURE_STEP} to the temperature per step")):
+                       ("escalate-temperature", f"with escalation, add {TEMPERATURE_STEP} to the temperature per step"),
+                       ("exploration-map", "show prior attempts as approach families with their example-problem results"),
+                       ("brief-tie", "show a tie's approach, examples and a short difference, not its whole code")):
         parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, default=None, help=text)
     parser.add_argument("--confirm-margin", type=float, metavar="SECONDS",
                         help="re-benchmark an improvement when a hidden problem is solved this close to the time limit; 0 = off")
@@ -1354,7 +1405,8 @@ def main():
     process = {k: v for k, v in (("repair", args.repair), ("edit_mode", args.edit_mode),
                                  ("compact_history", args.compact_history), ("escalation", args.escalation),
                                  ("escalate_temperature", args.escalate_temperature), ("samples", args.samples),
-                                 ("trial_loops", args.trial_loops), ("confirm_margin_seconds", args.confirm_margin))
+                                 ("trial_loops", args.trial_loops), ("exploration_map", args.exploration_map),
+                                 ("brief_tie", args.brief_tie), ("confirm_margin_seconds", args.confirm_margin))
                if v is not None}
     opener = build_opener(ProxyHandler({}))
 

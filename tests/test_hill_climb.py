@@ -565,6 +565,47 @@ class HillClimbTests(unittest.TestCase):
         self.assertEqual(run["trials"][0]["result"], "discarded")
         self.assertEqual(json.loads((self.base / "climbs" / run["id"] / "run.json").read_text())["trials"], run["trials"])
 
+    def test_the_exploration_map_groups_attempts_and_describes_examples_only(self):
+        considered = reply(content=f"APPROACH: Faster.\nCONSIDERED: A table of moves, too slow to build.\n```python\n{source(1, 4)}```\n")
+        run = self.climb([reply(1, approach="Search."), considered, self.different(0, tag="q"), reply(content="words"),
+                          reply(1, 3, note="last")], exploration_map=True)
+        self.assertEqual(run["loops"][1]["considered"], "A table of moves, too slow to build.")
+        self.assertEqual(run["loops"][1]["approach"], "Faster.")
+        prompt = self.models.prompts[4]
+        self.assertIn("EXPLORATION SO FAR (4 attempts)", prompt)
+        self.assertNotIn("PRIOR ATTEMPTS", prompt)
+        self.assertIn("Family A: 2 attempts (Attempt 1 to Attempt 2, 2 became the best)", prompt)
+        self.assertIn("Family B: 1 attempt (Attempt 3 to Attempt 3)", prompt)
+        self.assertIn("Examples (2 measured at this time limit): every one solved P1", prompt)
+        self.assertIn("Not scored: 1 attempt (1 returned no usable code)", prompt)
+        self.assertIn("- Attempt 2: A table of moves, too slow to build.", prompt)
+        self.assertIn("Attempt 2 (improved the score and became the current best), family A: Faster.\n  Examples: solved P1 (4 moves)", prompt)
+        self.assertIn("Attempt 3 (scored worse, so was rejected), family B", prompt)
+        self.assertIn('2. One line starting "CONSIDERED:"', prompt)
+        self.assertIn("3. The complete Python module", prompt)
+        exploration = prompt[prompt.index("EXPLORATION SO FAR"):prompt.index("CURRENT BEST SOLUTION")]
+        self.assertNotIn("/3 solved", exploration)  # Unshown-problem scores stay out of the map.
+        self.assertIn("CURRENT BEST SOLUTION\nScore: 1/3 solved", prompt)  # The bar to beat is still given once.
+
+    def test_without_the_map_replies_are_not_asked_for_alternatives(self):
+        run = self.climb([reply(1), reply(2)])
+        self.assertNotIn("CONSIDERED", self.models.prompts[1])
+        self.assertEqual(run["loops"][1]["considered"], "")
+
+    def test_a_brief_tie_shows_its_approach_and_short_difference_but_not_its_code(self):
+        self.climb([reply(1, 5), reply(1, 5, note="variant", approach="Same idea."), reply(2)], brief_tie=True)
+        prompt = self.models.prompts[2]
+        self.assertIn("TIED SOLUTION\nAttempt 2 scored exactly the same", prompt)
+        self.assertIn("Its approach: Same idea.", prompt)
+        self.assertIn("Examples: solved P1 (5 moves)", prompt)
+        self.assertIn("-# solved=1 moves=5 \n+# solved=1 moves=5 variant", prompt)
+        self.assertNotIn("```python\n" + source(1, 5, "variant"), prompt)
+        long = "".join(f"line_{i} = {i}\n" for i in range(120))
+        self.climb([reply(1, 5), reply(content=f"APPROACH: Long.\n```python\n# solved=1 moves=5\n{long}def solve(v):\n    return '{{}}'\n```\n"),
+                    reply(2)], brief_tie=True)
+        self.assertIn("is not shown; submitting it again would not count", self.models.prompts[2])
+        self.assertNotIn("line_119", self.models.prompts[2])
+
     def test_stall_breaker_settings_are_checked(self):
         for bad in ({"samples": 0}, {"samples": 9}, {"trial_loops": 21}, {"trial_loops": True}, {"escalation": "yes"}):
             with self.assertRaises(ValueError):
@@ -579,7 +620,8 @@ class HillClimbTests(unittest.TestCase):
         run = self.climb([reply(1), reply(0)])
         self.assertEqual(self.engine.summary(run)["process"],
                          {"repair": False, "edit_mode": False, "compact_history": False, "confirm_margin_seconds": 0,
-                          "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0})
+                          "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0,
+                          "exploration_map": False, "brief_tie": False})
         self.assertEqual(self.run_case.call_count, 8)  # Two benchmarks of four problems; no quick check.
         self.assertNotIn("repair", run["loops"][1])
         self.assertNotIn("SEARCH", self.models.prompts[1])

@@ -76,7 +76,11 @@ DEFAULT_SYSTEM = ("Follow the response format in the request. Put the complete P
                   "```python code block and do not include any other code blocks.")
 THINK = re.compile(r"<think>.*?(</think>|$)", re.S)
 FENCE = re.compile(r"```[ \t]*(?:python|py)?[^\n]*\n(.*?)(?:```|\Z)", re.S)
-APPROACH = re.compile(r"^[\s>*#_-]*approach[\s*_]*:[\s*_]*(.+?)(?=\n\s*\n|\Z)", re.I | re.M | re.S)
+# An approach ends at a blank line or at the CONSIDERED: line some prompts ask for next.
+APPROACH = re.compile(r"^[\s>*#_-]*approach[\s*_]*:[\s*_]*(.+?)(?=\n\s*\n|\n[\s>*#_-]*considered[\s*_]*:|\Z)",
+                      re.I | re.M | re.S)
+CONSIDERED = re.compile(r"^[\s>*#_-]*considered[\s*_]*:[\s*_]*(.+?)(?=\n\s*\n|\n[\s>*#_-]*approach[\s*_]*:|\Z)",
+                        re.I | re.M | re.S)
 MAX_PROMPT = 240_000
 # "default" sends no thinking switch, so the server decides; "on" and "off" ask for it explicitly.
 THINKING = (None, "default", "on", "off")
@@ -117,6 +121,14 @@ def extract_approach(text):
     match = APPROACH.search(prose)
     found = match.group(1) if match else prose.split("\n\n")[0]
     return " ".join(found.replace("*", "").split())[:1000]
+
+
+def extract_considered(text):
+    """The reply's CONSIDERED: line (alternatives weighed but not built), or "" when it has none."""
+    prose = FENCE.sub("\n\n", THINK.sub("", text or ""))
+    prose = re.split(r"^<{5,9} ?SEARCH", prose, maxsplit=1, flags=re.M)[0]
+    match = CONSIDERED.search(prose)
+    return " ".join(match.group(1).replace("*", "").split())[:600] if match else ""
 
 
 def is_loopback(url):
