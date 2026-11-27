@@ -553,7 +553,44 @@ stretches.
   became the best and the last 8; older attempts keep only their outcome and the start of
   their approach.
 
-The re-check only protects the score. The other three change how the model is asked, so
+Three more options are for climbs that have stalled:
+
+- **Samples** (`samples`, 1–8, 1 = off). Each loop asks the model that many times with the
+  same prompt. Each valid reply is checked (and repaired, when that's on) and scored as its
+  own version. The best score counts as the loop's result; ties go to the earlier sample.
+  The samples' files are in `loop-NNN/sample-<n>/`, and the counted sample's files are
+  also copied to the loop folder. `record.sample` says which sample counted;
+  `record.samples` holds every sample's record. Samples the loop didn't count are labelled
+  `E7.1.4 sample 2`.
+- **Escalation** (`escalation`, with `escalate_temperature`). Without it, the creativity
+  invitation is one paragraph, the same every time. With it, the invitation grows in steps,
+  counted from the start of the stretch, for n = `stagnation_after`:
+  - after n loops without improvement, it invites creativity;
+  - after 2n, it also asks the model to weigh three to five fundamentally different
+    strategies before writing code;
+  - after 3n, it also lists the approaches of the last 12 unimproved attempts as off limits;
+  - after 4n and later, it leaves out the best's code and asks for a fresh start, giving
+    only the score to beat.
+
+  With `escalate_temperature` and a temperature set, each step adds 0.1 to the
+  temperature, up to 1.5. `record.escalation_level` and `record.temperature` show what each
+  loop used.
+- **Trials** (`trial_loops`, 0–20, 0 = off). An attempt can score worse than the best but
+  still be substantially different from it: it shares less than 40% of its lines with the
+  best (`record.similarity_to_parent`) and solves at least one hidden problem. Such an
+  attempt becomes a trial solution for that many loops (`record.trial_started`; with
+  samples, the best such sample).
+  - Trial loops build on the trial solution and are compared with its score (outcomes
+    `trial_improved`, `trial_tied` and `trial_worse`). They get no creativity invitations,
+    and the prompt says the solution is on trial.
+  - The overall best is unchanged until an attempt scores strictly better than it. That
+    attempt becomes the best (`improved`) at once and the trial ends.
+  - Otherwise the trial is dropped once its loops are used up, and the climb carries on
+    from the best.
+  - Trial loops count as loops without improvement. `run.trial` is the trial in progress,
+    and `run.trials` lists finished ones with their result (`adopted` or `discarded`).
+
+The re-check only protects the score. The other options change how the model is asked, so
 compare them as their own stretch of loops or branch, not mixed into an earlier stretch.
 
 **Records.** Each run has `.runtime/climbs/<run id>/run.json` with its model, settings,
@@ -588,7 +625,8 @@ uv run hill_climb.py --continue 20261107-081847-40242c --loops 20
 Add `--start-version <id>`, `--stagnation-after <n>` (0 turns the creativity invitation
 off), `--no-attempts`, `--no-examples`, `--thinking on|off|default` (`--thinking-off` still works), `--temperature`, `--max-tokens`
 or `--timeout` as needed. The process options are `--repair`, `--edit-mode`,
-`--compact-history` (each with a `--no-` form) and `--confirm-margin <seconds>`; with
+`--compact-history`, `--escalation`, `--escalate-temperature` (each with a `--no-` form),
+`--confirm-margin <seconds>`, `--samples <n>` and `--trial-loops <n>`; with
 `--continue` they change only the options given. `--solve-seconds 5|30` (default 5) sets a
 new climb's time limit per problem; a continued climb keeps its own. Ctrl+C stops following; the run continues in the reviewer. While
 a run is going, the reviewer refuses manual benchmarks, head-to-head runs and model calls.
@@ -597,8 +635,8 @@ Reviewer API: `GET /api/climbs`, `/api/climb/<id>`, `/api/climb/<id>/loop/<n>`; 
 `/api/climb-start` (`loops`, `provider`, `model`, optional `label`, `base_url`,
 `start_version_id`, `stagnation_after`, `include_attempts`, `include_examples` and the
 model settings, `inherit_history`, `repair`, `edit_mode`, `compact_history`,
-`confirm_margin_seconds` and `max_time_seconds`, 5 or 30, default 30), `/api/climb-continue` (`run_id`, `loops`, optional
-`model_settings` and `process`, an object with any of those four options),
+`confirm_margin_seconds`, `samples`, `escalation`, `escalate_temperature`, `trial_loops` and `max_time_seconds`, 5 or 30, default 30), `/api/climb-continue` (`run_id`, `loops`, optional
+`model_settings` and `process`, an object with any of those eight options),
 `/api/climb-stop` (`run_id`), `/api/climb-resume` (`run_id`), `/api/climb-archive` (`run_id`
 or `run_ids`, optional `archived`, default true), `/api/climb-delete` (`run_id` or `run_ids`), `/api/climb-move` (`run_id` or `run_ids`, optional absolute `destination` folder; returns `moved_to`). Run summaries include
 `line_label` (E7.2), `origin_text`, `offset`, `root_id`, `parent`, `foundation`, `segments`, `process`, `time_limit_seconds`, the best-so-far

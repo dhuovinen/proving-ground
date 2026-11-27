@@ -455,6 +455,121 @@ class HillClimbTests(unittest.TestCase):
         self.climb([reply(2, note="b")], start_version_id=first["loops"][0]["version_id"])
         self.assertIn("PRIOR ATTEMPTS (1", self.models.prompts[0])
 
+    # Stall breakers: several samples per loop, escalating invitations, trials of different approaches
+
+    @staticmethod
+    def different(solved, moves=5, tag="t"):
+        """A solver sharing almost no lines with source(), so it counts as a different approach."""
+        lines = "".join(f"step_{tag}_{i} = {i}\n" for i in range(12))
+        content = f"APPROACH: Other {tag}.\n```python\n# solved={solved} moves={moves}\n{lines}def solve(value):\n    return '{{}}'\n```\n"
+        return reply(content=content)
+
+    def test_samples_score_each_reply_and_the_best_one_counts(self):
+        run = self.climb([reply(1, approach="A."), reply(0, note="a"), reply(2, approach="B."), reply(2, approach="B.")],
+                         loops=2, samples=2)
+        self.assertEqual(self.outcomes(run), ["first", "improved"])
+        first, second = run["loops"]
+        self.assertEqual((first["sample"], second["sample"]), (1, 1))
+        self.assertEqual([s["outcome"] for s in first["samples"]], ["first", "first"])
+        self.assertEqual([s["outcome"] for s in second["samples"]], ["improved", "duplicate"])
+        self.assertIn("another sample", second["samples"][1]["reason"])
+        self.assertEqual(run["best"]["score"]["solved"], 2)
+        folder = self.base / "climbs" / run["id"] / "loop-001"
+        for name in ("sample-1/reply.txt", "sample-2/solver.py", "solver.py", "reply.txt", "record.json"):
+            self.assertTrue((folder / name).exists(), name)
+        self.assertEqual((folder / "solver.py").read_text(), source(1))
+        self.assertEqual(self.models.prompts[0], self.models.prompts[1])  # Every sample gets the same prompt.
+        labels = sorted(self.engine.version_label(v) for v in self.workflow.versions.snapshot()["versions"])
+        line = self.engine.line_label(run)
+        self.assertEqual(labels, [f"{line}.1", f"{line}.1 sample 2", f"{line}.2"])
+        self.assertEqual(len(self.engine.log_ids([run])), 4)
+
+    def test_escalation_climbs_a_level_for_each_stretch_of_loops_without_improvement(self):
+        run = self.climb([reply(1)] + [reply(0, note=str(i), approach=f"Idea {i}.") for i in range(6)],
+                         stagnation_after=1, escalation=True, escalate_temperature=True, temperature=0.5)
+        self.assertEqual([r["escalation_level"] for r in run["loops"]], [0, 0, 1, 2, 3, 4, 4])
+        self.assertEqual([p.get("temperature") for p in self.models.params], [0.5, 0.5, 0.6, 0.7, 0.8, 0.9, 0.9])
+        prompts = self.models.prompts[1:]  # From here prompts[n] is at level n.
+        self.assertIn("Be willing to show creativity", prompts[1])
+        self.assertNotIn("fundamentally different strategies", prompts[1])
+        self.assertIn("fundamentally different strategies", prompts[2])
+        self.assertNotIn("off limits", prompts[2])
+        self.assertIn("Treat them as off limits", prompts[3])
+        self.assertIn("- Attempt 3: Idea 1.", prompts[3])
+        self.assertIn("CURRENT BEST SOLUTION", prompts[3])
+        self.assertNotIn("CURRENT BEST SOLUTION", prompts[4])
+        self.assertIn("starting from scratch", prompts[4])
+        self.assertIn("1/3 solved", prompts[4])  # The score to beat, without its code.
+        self.assertNotIn(source(1), prompts[4])
+        for prompt in prompts:
+            for word in ("cube", "rubik", "puzzle", "scrambl", "geometry", "known", "not been tried", "must differ", "depth"):
+                self.assertNotIn(word, prompt.lower())
+
+    def test_without_escalation_the_single_invitation_is_unchanged(self):
+        run = self.climb([reply(1)] + [reply(0, note=str(i)) for i in range(4)], stagnation_after=1, temperature=0.5,
+                         escalate_temperature=True)
+        self.assertEqual([r["escalation_level"] for r in run["loops"]], [0, 0, 1, 1, 1])
+        self.assertEqual({p.get("temperature") for p in self.models.params}, {0.5})
+        self.assertFalse(any("strategies" in p or "off limits" in p for p in self.models.prompts))
+
+    def test_escalation_starts_again_in_a_new_stretch(self):
+        run = self.climb([reply(1)] + [reply(0, note=str(i)) for i in range(3)], stagnation_after=1, escalation=True)
+        self.assertEqual(run["loops"][-1]["escalation_level"], 2)
+        self.models.replies.extend([reply(0, note="x"), reply(0, note="y")])
+        self.engine.extend({"run_id": run["id"], "loops": 2, "process": {"repair": False}})
+        self.engine.thread.join(10)
+        self.assertEqual([r["escalation_level"] for r in run["loops"][4:]], [0, 1])
+
+    def test_a_different_approach_gets_a_trial_and_replaces_the_best_by_beating_it(self):
+        run = self.climb([reply(2), self.different(1), self.different(1, 4, "u"), self.different(3, 5, "v")], trial_loops=2)
+        self.assertEqual(self.outcomes(run), ["first", "worse", "trial_improved", "improved"])
+        self.assertTrue(run["loops"][1]["trial_started"])
+        self.assertLess(run["loops"][1]["similarity_to_parent"], 0.4)
+        self.assertEqual(run["loops"][2]["parent_version_id"], run["loops"][1]["version_id"])
+        self.assertEqual(run["loops"][3]["parent_version_id"], run["loops"][2]["version_id"])
+        self.assertEqual(run["loops"][2]["trial"], {"from_loop": 2, "attempt": 1, "of": 2})
+        prompt = self.models.prompts[2]
+        self.assertIn("TRIAL SOLUTION", prompt)
+        self.assertIn("2 more attempts (of 2)", prompt)
+        self.assertIn("overall best solution, which scores 2/3 solved", prompt)
+        self.assertIn(self.different(1)["code"].strip(), prompt)
+        self.assertEqual(run["best"]["loop"], 4)
+        self.assertEqual(run["stale_loops"], 0)
+        self.assertIsNone(run["trial"])
+        self.assertEqual([(t["result"], t["loops_used"]) for t in run["trials"]], [("adopted", 2)])
+
+    def test_a_trial_that_never_beats_the_best_is_discarded(self):
+        run = self.climb([reply(2), self.different(1), self.different(1, 4, "u"), self.different(0, 5, "v"), reply(1, note="z")],
+                         trial_loops=2, stagnation_after=1)
+        self.assertEqual(self.outcomes(run), ["first", "worse", "trial_improved", "trial_worse", "worse"])
+        self.assertEqual([r["escalation_level"] for r in run["loops"]], [0, 0, 0, 0, 1])  # No invitations in a trial.
+        self.assertEqual(run["best"]["loop"], 1)
+        self.assertEqual(run["loops"][4]["parent_version_id"], run["loops"][0]["version_id"])
+        self.assertEqual(run["stale_loops"], 4)
+        self.assertEqual([(t["result"], t["loops_used"], t["best"]["loop"]) for t in run["trials"]], [("discarded", 2, 3)])
+        self.assertNotIn("TRIAL SOLUTION", self.models.prompts[4])
+
+    def test_a_similar_worse_attempt_or_one_solving_nothing_starts_no_trial(self):
+        run = self.climb([reply(2), reply(1, note="close"), self.different(0)], trial_loops=2)
+        self.assertEqual(self.outcomes(run), ["first", "worse", "worse"])
+        self.assertIsNone(run.get("trial"))
+
+    def test_samples_repair_and_trials_work_together(self):
+        run = self.climb([reply(2), reply(content="nothing"), self.different(1), reply(1, note="near"),
+                          self.different(1, 4, "u"), self.different(0, 9, "w"), reply(content="no fix")],
+                         loops=3, samples=2, repair=True, trial_loops=1)
+        self.assertEqual(self.outcomes(run), ["first", "worse", "trial_improved"])
+        self.assertEqual(run["loops"][0]["samples"][1]["outcome"], "no_code")
+        self.assertEqual(run["loops"][1]["trial_started"]["sample"], 1)
+        self.assertTrue(run["loops"][2]["samples"][1]["repair"]["triggered"])  # The repair call belongs to its sample.
+        self.assertEqual(run["trials"][0]["result"], "discarded")
+        self.assertEqual(json.loads((self.base / "climbs" / run["id"] / "run.json").read_text())["trials"], run["trials"])
+
+    def test_stall_breaker_settings_are_checked(self):
+        for bad in ({"samples": 0}, {"samples": 9}, {"trial_loops": 21}, {"trial_loops": True}, {"escalation": "yes"}):
+            with self.assertRaises(ValueError):
+                self.climb([], loops=1, **bad)
+
     # Process options: quick check and repair, edits to the best, compact history, confirming re-runs
 
     def edit(self, search, replace, approach="Edited."):
@@ -463,7 +578,8 @@ class HillClimbTests(unittest.TestCase):
     def test_process_options_are_off_by_default_and_change_nothing(self):
         run = self.climb([reply(1), reply(0)])
         self.assertEqual(self.engine.summary(run)["process"],
-                         {"repair": False, "edit_mode": False, "compact_history": False, "confirm_margin_seconds": 0})
+                         {"repair": False, "edit_mode": False, "compact_history": False, "confirm_margin_seconds": 0,
+                          "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0})
         self.assertEqual(self.run_case.call_count, 8)  # Two benchmarks of four problems; no quick check.
         self.assertNotIn("repair", run["loops"][1])
         self.assertNotIn("SEARCH", self.models.prompts[1])

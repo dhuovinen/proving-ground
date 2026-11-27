@@ -6,7 +6,8 @@ let climbData={runs:[],active:null},climbSelected=null,climbDetail=null,climbLoo
 // Validated against this page's dark surface. A climb keeps its colour: it comes from its position among all climbs.
 const CLIMB_COLORS=['#3987e5','#d95926','#199e70','#c98500','#d55181','#008300','#9085e9','#e66767'];
 const OUTCOMES={first:['First valid','tag ok','accepted'],improved:['Improved','tag ok','accepted'],tied:['Tied','tag blue','tied'],worse:['Worse','tag','worse'],
-  no_code:['No code','tag warn','nocode'],invalid_code:['Invalid code','tag warn','nocode'],duplicate:['Duplicate','tag warn','nocode'],crashed:['Crashed','tag warn','nocode']};
+  no_code:['No code','tag warn','nocode'],invalid_code:['Invalid code','tag warn','nocode'],duplicate:['Duplicate','tag warn','nocode'],crashed:['Crashed','tag warn','nocode'],
+  trial_improved:['Trial improved','tag blue','tied'],trial_tied:['Trial tied','tag','worse'],trial_worse:['Trial worse','tag','worse']};
 const OUTCOME_KEY=[['accepted','Accepted · new best'],['tied','Tied the best'],['worse','Scored worse'],['nocode','No usable code or crashed'],['pending','Still to run']];
 const STATUS={running:'tag blue',completed:'tag ok',paused:'tag warn',interrupted:'tag warn',stopped:'tag'};
 const PHASES={starting:'Starting',prompt:'Building the prompt',model:'Waiting for the model',benchmark:'Running the benchmark'};
@@ -37,28 +38,39 @@ function startText(run){
   return run.start.kind==='version'?`${foundationText(run.start)} (saved version)`:'No code';
 }
 // How each loop runs. The same controls appear in the new-climb and continue forms.
-const PROCESS_OFF={repair:false,edit_mode:false,compact_history:false,confirm_margin_seconds:0};
+const PROCESS_OFF={repair:false,edit_mode:false,compact_history:false,confirm_margin_seconds:0,samples:1,escalation:false,escalate_temperature:false,trial_loops:0};
 const processBox=name=>document.querySelector(`[data-process="${name}"]`);
 function readProcess(box){
   const q=n=>box.querySelector(`[data-p="${n}"]`),margin=Number(q('margin').value);
   if(q('confirm').checked&&!(margin>0&&margin<=60))throw new Error('Seconds from the time limit must be more than 0 and at most 60.');
-  return {repair:q('repair').checked,edit_mode:q('edit_mode').checked,compact_history:q('compact_history').checked,confirm_margin_seconds:q('confirm').checked?margin:0};
+  const samples=q('multi').checked?Number(q('samples').value):1,trial=q('trial').checked?Number(q('trial_loops').value):0;
+  if(!(Number.isInteger(samples)&&samples>=1&&samples<=8))throw new Error('Samples per loop must be a whole number from 1 to 8.');
+  if(!(Number.isInteger(trial)&&trial>=0&&trial<=20))throw new Error('Trial loops must be a whole number from 1 to 20.');
+  return {repair:q('repair').checked,edit_mode:q('edit_mode').checked,compact_history:q('compact_history').checked,confirm_margin_seconds:q('confirm').checked?margin:0,
+    samples,escalation:q('escalation').checked,escalate_temperature:q('escalation').checked&&q('escalate_temperature').checked,trial_loops:trial};
 }
 function fillProcess(box,p){
   p={...PROCESS_OFF,...(p||{})};const q=n=>box.querySelector(`[data-p="${n}"]`);
   q('repair').checked=p.repair;q('edit_mode').checked=p.edit_mode;q('compact_history').checked=p.compact_history;
   q('confirm').checked=p.confirm_margin_seconds>0;if(p.confirm_margin_seconds>0)q('margin').value=p.confirm_margin_seconds;
+  q('multi').checked=p.samples>1;if(p.samples>1)q('samples').value=p.samples;
+  q('escalation').checked=p.escalation;q('escalate_temperature').checked=p.escalate_temperature;
+  q('trial').checked=p.trial_loops>0;if(p.trial_loops>0)q('trial_loops').value=p.trial_loops;
 }
 function processText(p){
   p={...PROCESS_OFF,...(p||{})};
-  return [p.repair&&'quick check and repair',p.confirm_margin_seconds>0&&`close calls re-checked (${p.confirm_margin_seconds} s)`,p.edit_mode&&'edits to the best',p.compact_history&&'compact history'].filter(Boolean).join(', ')||'no quick check, re-check or edits';
+  return [p.repair&&'quick check and repair',p.confirm_margin_seconds>0&&`close calls re-checked (${p.confirm_margin_seconds} s)`,p.edit_mode&&'edits to the best',p.compact_history&&'compact history',
+    p.samples>1&&`best of ${p.samples} samples`,p.escalation&&(p.escalate_temperature?'escalating invitations and temperature':'escalating invitations'),p.trial_loops>0&&`${p.trial_loops}-loop trials`].filter(Boolean).join(', ')||'no quick check, re-check or edits';
 }
 const sameProcess=(a,b)=>Object.keys(PROCESS_OFF).every(k=>({...PROCESS_OFF,...a})[k]===({...PROCESS_OFF,...b})[k]);
 function loopNotes(r){ // What happened to a loop's code beyond the plain prompt -> reply -> benchmark.
   const rep=r.repair||{},c=r.confirmation,ch=r.change||{};
   return [ch.kind==='edit'&&(ch.lines_changed!=null?`edited the best (${ch.lines_changed} line${ch.lines_changed===1?'':'s'})`:'edits could not be applied'),ch.kind==='rewrite'&&r.process?.edit_mode&&'whole module',
     rep.used==='repaired'&&'repaired after the quick check',rep.triggered&&rep.used!=='repaired'&&'repair not used',
-    c&&(c.passed?'close call, confirmed by a re-check':'close call, not confirmed by a re-check')].filter(Boolean);
+    c&&(c.passed?'close call, confirmed by a re-check':'close call, not confirmed by a re-check'),
+    r.escalation_level>1&&`invitation level ${r.escalation_level}`,r.temperature!=null&&r.escalation_level>0&&r.process?.escalate_temperature&&`temperature ${r.temperature}`,
+    r.samples&&`best of ${r.samples.length} samples (sample ${r.sample}: ${r.samples.map(x=>x.score?`${x.score.solved}/${x.score.cases}`:(OUTCOMES[x.outcome]?.[0]||x.outcome).toLowerCase()).join(', ')})`,
+    r.trial&&`trial ${r.trial.attempt} of ${r.trial.of}, from ${r.trial.from_loop}`,r.trial_started&&`started a ${r.trial_started.loops}-loop trial (similarity ${r.trial_started.similarity})`].filter(Boolean);
 }
 let processFilledFor=null;
 const climbPicked=new Set(); // Climbs ticked in the table, for archiving or deleting several at once.

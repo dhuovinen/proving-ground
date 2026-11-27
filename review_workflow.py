@@ -25,6 +25,7 @@ EVIDENCE_LIMIT = 300  # Characters of a solver's own diagnostics or stderr kept 
 DETAILED_ATTEMPTS = 3
 ATTEMPT_CHARS = 280  # A prior attempt's approach is a short summary in prompts.
 BRIEF_ATTEMPT_CHARS = 110  # In a compact history, attempts not shown in full keep only this much.
+TRIED_CHARS = 200  # Each approach put off limits at escalation level 3 and above.
 CHECK_PROBLEMS = 2  # The quick check runs a solver on the first example problems only.
 # The quick check also runs the last check problem with this short limit, so a solver gives up at once and
 # its give-up path runs: a crash there would otherwise show only after the full limit, or not at all when the
@@ -689,7 +690,8 @@ class ReviewWorkflow:
             SCORED_PROBLEMS=scored, TIME_LIMIT=f"{self.time_limit(seconds):g}", EVIDENCE_LIMIT=EVIDENCE_LIMIT).strip()
 
     def prompt(self, *, version_id=None, from_scratch=False, include_examples=True, include_attempts=True,
-               attempts=None, tie=None, stale_loops=0, edit_mode=False, keep_recent=None, seconds=None):
+               attempts=None, tie=None, stale_loops=0, edit_mode=False, keep_recent=None, seconds=None,
+               level=None, tried=None, trial=None, overall_version_id=None):
         """Build a generation prompt: the problem, the current best solution and its score, and evidence.
 
         With no best solution it rests on the problem statement and the examples alone.
@@ -698,27 +700,61 @@ class ReviewWorkflow:
         says that many attempts in a row have not improved, inviting a creative change.
         edit_mode asks for edit blocks against the current best (a full module stays allowed);
         keep_recent shortens older attempts that did not become the best.
+
+        level is the escalation step when improvement has stalled (see ESCALATION_LEVELS): 1 is the
+        plain invitation, 2 asks for several strategies to be weighed first, 3 also puts the recent
+        unimproving approaches (tried: labelled approach texts) off limits, 4 leaves out the best's
+        code (overall_version_id names it, for its score) and asks for a fresh start. Left out, it
+        is 1 whenever stale_loops > 0, as before. trial ({"left", "of"}) marks version_id as a trial
+        solution: a different approach given extra attempts, scored against its own best while the
+        overall best (overall_version_id) stays as it is.
         """
         for name, value in (("from_scratch", from_scratch), ("include_examples", include_examples),
                             ("include_attempts", include_attempts)):
             if type(value) is not bool:
                 raise ValueError(f"{name} must be boolean")
+        if level is None:
+            level = 1 if stale_loops > 0 else 0
+        seconds = self.time_limit(seconds)
+        overall = self.versions.get(overall_version_id) if overall_version_id else None
+        overall_report = self.benchmark_report(overall["sha256"], seconds) if overall else None
+        overall_text = self.hidden_text(overall_report) if overall_report else "a score not measured yet"
         best = None
-        if not from_scratch:
+        if not from_scratch and level < 4:
             candidate = self.versions.get(version_id)
             best = candidate if candidate["code"] else None
-        if best:
+        if best and trial:
+            objective = (f"Below is a trial solution and its score. It takes a substantially different approach from the "
+                         f"overall best solution, which scores {overall_text}. The trial solution has {trial['left']} "
+                         f"more attempt{'' if trial['left'] == 1 else 's'} (of {trial['of']}) to show what its approach "
+                         "can do: during the trial a new solution is compared with the trial solution's score, and it "
+                         "replaces the overall best as soon as it scores strictly better than the overall best. Improve "
+                         "the trial solution while keeping its core approach.")
+        elif best:
             objective = ("Below is the current best solution and its score. Improve it, making whatever change you judge "
                          "best. A new solution replaces the current best only if it scores strictly better.")
+        elif level >= 4 and overall:
+            objective = (f"Write a new solver for the problem below, starting from scratch. The current best solution "
+                         f"scores {overall_text}; its code is left out on purpose, so that you are not anchored to it. "
+                         "A new solution replaces the current best only if it scores strictly better.")
         else:
             objective = "Write the best solver you can for the problem below. No earlier solution is provided."
         head = f"Write an executable Python algorithm.\n\nOBJECTIVE\n{objective}\n"
-        if stale_loops > 0:
+        if level > 0 and stale_loops > 0:
             attempt_word = "attempt has" if stale_loops == 1 else f"{stale_loops} attempts have"
             head += (f"\nPROGRESS\nThe last {attempt_word} not improved on the current best, so more of the same may not "
                      "be enough. Be willing to show creativity: if you judge it more promising, try something "
                      "substantially different rather than another refinement.\n")
-        seconds = self.time_limit(seconds)
+            if level >= 2:
+                head += ("Before writing any code, think through three to five fundamentally different strategies for "
+                         "this problem, weigh how far each could go, and implement the one you judge most promising "
+                         "that is not a refinement of an earlier attempt.\n")
+            if level >= 3 and tried:
+                head += ("These approaches were used by recent attempts that did not improve. Treat them as off limits: "
+                         "do not submit another refinement of any of them.\n"
+                         + "".join(f"- {label}: {clip(text, TRIED_CHARS)}\n" for label, text in tried))
+        if level >= 4 and overall:
+            head += "Write a complete new module. Reuse nothing from earlier attempts unless you judge it essential.\n"
         body = "\n" + self.task_statement(seconds) + "\n"
         if include_examples:
             body += self.practice_block(best, seconds)
@@ -729,7 +765,7 @@ class ReviewWorkflow:
                                         keep_recent=keep_recent, seconds=seconds)
         if best:
             report = self.benchmark_report(best["sha256"], seconds)
-            body += ("\n\nCURRENT BEST SOLUTION\nScore: " + (self.hidden_text(report) if report else "not measured yet")
+            body += ("\n\n" + ("TRIAL SOLUTION" if trial else "CURRENT BEST SOLUTION") + "\nScore: " + (self.hidden_text(report) if report else "not measured yet")
                      + ".\n```python\n" + best["code"].rstrip("\n") + "\n```\n")
         second = EDIT_FORMAT if edit_mode and best else "2. The complete Python module in a single ```python code block."
         response = f"""
