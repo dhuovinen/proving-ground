@@ -584,7 +584,7 @@ Three more options are for climbs that have stalled:
   still be substantially different from it: it shares less than 40% of its lines with the
   best (`record.similarity_to_parent`) and solves at least one hidden problem. Such an
   attempt becomes a trial solution for that many loops (`record.trial_started`; with
-  samples, the best such sample).
+  samples, the best such sample, even when another sample tied the best).
   - Trial loops build on the trial solution and are compared with its score (outcomes
     `trial_improved`, `trial_tied` and `trial_worse`). They get no creativity invitations,
     and the prompt says the solution is on trial.

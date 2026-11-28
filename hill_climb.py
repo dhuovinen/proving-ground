@@ -639,10 +639,11 @@ class HillClimb:
                 trial["left"] -= 1
                 if trial["left"] <= 0:
                     self.end_trial(run, number, "discarded")
-            elif record["outcome"] == "tied":
-                run["tie"] = {"version_id": record["version_id"], "sha256": record["sha256"], "loop": number}
-            elif process["trial_loops"]:
-                self.maybe_start_trial(run, record, records, number, process["trial_loops"])
+            else:
+                if record["outcome"] == "tied":
+                    run["tie"] = {"version_id": record["version_id"], "sha256": record["sha256"], "loop": number}
+                if process["trial_loops"]:  # Any worse sample may qualify, even when another sample tied.
+                    self.maybe_start_trial(run, record, records, number, process["trial_loops"])
         record["best_score_after"] = run["best"]["score"] if run["best"] else None
         for each, (code, where) in zip(records, made):
             counted = each.get("sample") == record.get("sample")

@@ -574,6 +574,15 @@ class HillClimbTests(unittest.TestCase):
         self.assertEqual(self.outcomes(run), ["first", "worse", "worse"])
         self.assertIsNone(run.get("trial"))
 
+    def test_a_different_sample_gets_a_trial_even_when_another_sample_tied(self):
+        run = self.climb([reply(2), reply(content="nothing"), reply(2, note="same"), self.different(1),
+                          self.different(1, 4, "u"), reply(0, note="z")], loops=3, samples=2, trial_loops=2)
+        self.assertEqual(run["loops"][1]["outcome"], "tied")
+        self.assertEqual(run["loops"][1]["trial_started"]["sample"], 2)
+        self.assertEqual(run["tie"]["loop"], 2)  # The tie is still remembered for the main line.
+        self.assertEqual(run["loops"][2]["trial"], {"from_loop": 2, "attempt": 1, "of": 2})
+        self.assertIn("TRIAL SOLUTION", self.models.prompts[4])
+
     def test_samples_repair_and_trials_work_together(self):
         run = self.climb([reply(2), reply(content="nothing"), self.different(1), reply(1, note="near"),
                           self.different(1, 4, "u"), self.different(0, 9, "w"), reply(content="no fix")],
