@@ -611,7 +611,8 @@ Two options keep prompts short while still showing what has been explored:
 - **Brief ties** (`brief_tie`). A tied solution is shown by its approach, its example
   results and its difference from the best when that's at most 80 lines, not its whole
   code. On 6 Nov the climb was set to supply both codes on a tie; this option turns that
-  off for a stretch.
+  off for a stretch. `tie_diff_lines` (0–400, default 80) sets that limit; 0 never shows the
+  difference, only how many lines changed, so a small fix can't simply be copied again.
 
 The re-check only protects the score. The other options change how the model is asked, so
 compare them as their own stretch of loops or branch, not mixed into an earlier stretch.
@@ -651,7 +652,7 @@ or `--timeout` as needed. The process options are `--repair`, `--edit-mode`,
 `--compact-history`, `--escalation`, `--escalate-temperature`, `--exploration-map`, `--brief-tie`
 (each with a `--no-` form),
 `--confirm-margin <seconds>`, `--samples <n>`, `--sample-temperatures 0.6,0.9,1.2` (`none` clears
-it) and `--trial-loops <n>`; with
+it), `--tie-diff-lines <n>` and `--trial-loops <n>`; with
 `--continue` they change only the options given. `--solve-seconds 5|30` (default 5) sets a
 new climb's time limit per problem; a continued climb keeps its own. Ctrl+C stops following; the run continues in the reviewer. While
 a run is going, the reviewer refuses manual benchmarks, head-to-head runs and model calls.
@@ -660,8 +661,8 @@ Reviewer API: `GET /api/climbs`, `/api/climb/<id>`, `/api/climb/<id>/loop/<n>`; 
 `/api/climb-start` (`loops`, `provider`, `model`, optional `label`, `base_url`,
 `start_version_id`, `stagnation_after`, `include_attempts`, `include_examples` and the
 model settings, `inherit_history`, `repair`, `edit_mode`, `compact_history`,
-`confirm_margin_seconds`, `samples`, `escalation`, `escalate_temperature`, `trial_loops`, `exploration_map`, `brief_tie`, `sample_temperatures` and `max_time_seconds`, 5 or 30, default 30), `/api/climb-continue` (`run_id`, `loops`, optional
-`model_settings` and `process`, an object with any of those eleven options),
+`confirm_margin_seconds`, `samples`, `escalation`, `escalate_temperature`, `trial_loops`, `exploration_map`, `brief_tie`, `tie_diff_lines`, `sample_temperatures` and `max_time_seconds`, 5 or 30, default 30), `/api/climb-continue` (`run_id`, `loops`, optional
+`model_settings` and `process`, an object with any of those twelve options),
 `/api/climb-stop` (`run_id`), `/api/climb-resume` (`run_id`), `/api/climb-archive` (`run_id`
 or `run_ids`, optional `archived`, default true), `/api/climb-delete` (`run_id` or `run_ids`), `/api/climb-move` (`run_id` or `run_ids`, optional absolute `destination` folder; returns `moved_to`). Run summaries include
 `line_label` (E7.2), `origin_text`, `offset`, `root_id`, `parent`, `foundation`, `segments`, `process`, `time_limit_seconds`, the best-so-far

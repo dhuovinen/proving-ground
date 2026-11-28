@@ -76,14 +76,17 @@ OUTCOME_TEXT = {"first": "became the current best", "improved": "improved the sc
 #   FAMILY_SIMILARITY) with the example problems each solved, alternatives weighed but not built
 #   (each reply's CONSIDERED: line, which the prompt then asks for), and the latest attempts in full.
 # brief_tie: a tie is shown by its approach, examples and a short difference, not its whole code.
+# tie_diff_lines: with brief_tie, the difference is shown only when it is at most this many lines;
+#   0 never shows it, so a small fix can't simply be copied again.
 PROCESS_DEFAULTS = {"repair": False, "edit_mode": False, "compact_history": False, "confirm_margin_seconds": 0,
                     "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0,
                     "exploration_map": False, "brief_tie": False,
-                    "sample_temperatures": []}
+                    "sample_temperatures": [], "tie_diff_lines": 80}
 FAMILY_SIMILARITY = 0.4
 FAMILY_COMPARE = 3  # An attempt is compared with each family's latest members, so families can drift.
 MAX_SAMPLES = 8
 MAX_TRIAL_LOOPS = 20
+MAX_TIE_DIFF_LINES = 400
 # 1 invites creativity; 2 asks for several strategies to be weighed first; 3 also puts recent
 # unimproving approaches off limits; 4 leaves out the best's code and asks for a fresh start.
 ESCALATION_LEVELS = 4
@@ -110,6 +113,8 @@ def process_from(params, current=None):
             raise ValueError("confirm_margin_seconds must be a number from 0 to 60; 0 turns it off")
         process["confirm_margin_seconds"] = margin
     for name, top, text in (("samples", MAX_SAMPLES, f"samples must be a whole number from 1 to {MAX_SAMPLES}"),
+                            ("tie_diff_lines", MAX_TIE_DIFF_LINES,
+                             f"tie_diff_lines must be a whole number from 0 to {MAX_TIE_DIFF_LINES}; 0 never shows the difference"),
                             ("trial_loops", MAX_TRIAL_LOOPS,
                              f"trial_loops must be a whole number from 0 to {MAX_TRIAL_LOOPS}; 0 turns trials off")):
         value = params.get(name)
@@ -888,7 +893,8 @@ class HillClimb:
                                        seconds=self.limit(run), level=level, tried=tried,
                                        trial={"left": trial["left"], "of": trial["of"]} if trial else None,
                                        overall_version_id=run["best"]["version_id"] if run["best"] else None,
-                                       families=families, brief_tie=process["brief_tie"])
+                                       families=families, brief_tie=process["brief_tie"],
+                                       tie_diff_lines=process["tie_diff_lines"])
         except ValueError as error:  # A prompt that would disclose a scoring problem must not be sent.
             raise Paused(str(error)) from None
 
@@ -1412,6 +1418,8 @@ def main():
     parser.add_argument("--samples", type=int, help=f"model calls per loop on the same prompt, the best counts (1 to {MAX_SAMPLES})")
     parser.add_argument("--sample-temperatures", metavar="LIST",
                         help="one temperature per sample, comma-separated (e.g. 0.6,0.9,1.2); 'none' clears it")
+    parser.add_argument("--tie-diff-lines", type=int,
+                        help=f"with --brief-tie, show the difference only up to this many lines (0 to {MAX_TIE_DIFF_LINES}; 0 = never)")
     parser.add_argument("--trial-loops", type=int, help="loops given to a worse but substantially different attempt; 0 = off")
     parser.add_argument("--solve-seconds", type=int, choices=TIME_LIMITS, default=5,
                         help="seconds each solver gets per problem (new climbs only; fixed for the whole climb)")
@@ -1422,6 +1430,7 @@ def main():
                                  ("escalate_temperature", args.escalate_temperature), ("samples", args.samples),
                                  ("trial_loops", args.trial_loops), ("exploration_map", args.exploration_map),
                                  ("brief_tie", args.brief_tie), ("confirm_margin_seconds", args.confirm_margin),
+                                 ("tie_diff_lines", args.tie_diff_lines),
                                  ("sample_temperatures", None if args.sample_temperatures is None else
                                   [] if args.sample_temperatures.strip().lower() == "none" else
                                   [float(t) for t in args.sample_temperatures.split(",") if t.strip()]))

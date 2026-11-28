@@ -817,7 +817,8 @@ class ReviewWorkflow:
 
     def prompt(self, *, version_id=None, from_scratch=False, include_examples=True, include_attempts=True,
                attempts=None, tie=None, stale_loops=0, edit_mode=False, keep_recent=None, seconds=None,
-               level=None, tried=None, trial=None, overall_version_id=None, families=None, brief_tie=False):
+               level=None, tried=None, trial=None, overall_version_id=None, families=None, brief_tie=False,
+               tie_diff_lines=TIE_DIFF_LINES):
         """Build a generation prompt: the problem, the current best solution and its score, and evidence.
 
         With no best solution it rests on the problem statement and the examples alone.
@@ -907,7 +908,8 @@ Reply in exactly this order, with nothing else:
    in at most three sentences. Later attempts will see it next to this attempt's score.
 {second}
 """
-        tie_block = self.tie_block(best, tie, brief=brief_tie, seconds=seconds) if best and tie else ""
+        tie_block = self.tie_block(best, tie, brief=brief_tie, seconds=seconds,
+                                                          diff_lines=tie_diff_lines) if best and tie else ""
         prompt = head + body + tie_block + response
         tie_included = bool(tie_block)
         if len(prompt) > MAX_PROMPT and tie_block:  # Very long solvers: the required parts still fit.
@@ -917,7 +919,7 @@ Reply in exactly this order, with nothing else:
                 "template_sha256": self.template_sha256(), "tie_included": tie_included,
                 "time_limit_seconds": seconds}
 
-    def tie_block(self, best, tie, brief=False, seconds=None):
+    def tie_block(self, best, tie, brief=False, seconds=None, diff_lines=TIE_DIFF_LINES):
         code = tie["code"].rstrip("\n")
         diff = "\n".join(difflib.unified_diff(best["code"].splitlines(), code.splitlines(),
                                               "current_best.py", "tied_solution.py", lineterm=""))
@@ -927,7 +929,7 @@ Reply in exactly this order, with nothing else:
             text = (f"\n\nTIED SOLUTION\n{tie['label']} scored exactly the same as the current best, so it did not replace "
                     f"it. Its approach: {clip(tie.get('approach'), ATTEMPT_CHARS) or 'no description'}\n"
                     + (f"Examples: {self.example_pattern(outcomes)}\n" if outcomes else ""))
-            if len(diff.splitlines()) <= TIE_DIFF_LINES:
+            if diff_lines and len(diff.splitlines()) <= diff_lines:
                 return text + f"Its difference from the current best:\n```diff\n{diff}\n```\n"
             return text + (f"Its code differs from the current best in {changed} changed lines and is not shown; "
                            "submitting it again would not count as a new attempt.\n")

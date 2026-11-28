@@ -626,8 +626,17 @@ class HillClimbTests(unittest.TestCase):
         self.assertIn("is not shown; submitting it again would not count", self.models.prompts[2])
         self.assertNotIn("line_119", self.models.prompts[2])
 
+    def test_a_brief_tie_can_leave_out_even_a_short_difference(self):
+        self.climb([reply(1, 5), reply(1, 5, note="variant", approach="Same idea."), reply(2)], brief_tie=True,
+                   tie_diff_lines=0)
+        prompt = self.models.prompts[2]
+        self.assertIn("Its approach: Same idea.", prompt)
+        self.assertIn("in 2 changed lines and is not shown; submitting it again would not count", prompt)
+        self.assertNotIn("variant", prompt.split("TIED SOLUTION")[1])
+
     def test_stall_breaker_settings_are_checked(self):
-        for bad in ({"samples": 0}, {"samples": 9}, {"trial_loops": 21}, {"trial_loops": True}, {"escalation": "yes"}):
+        for bad in ({"samples": 0}, {"samples": 9}, {"trial_loops": 21}, {"trial_loops": True}, {"escalation": "yes"},
+                    {"tie_diff_lines": -1}, {"tie_diff_lines": 401}, {"tie_diff_lines": 1.5}):
             with self.assertRaises(ValueError):
                 self.climb([], loops=1, **bad)
 
@@ -641,7 +650,7 @@ class HillClimbTests(unittest.TestCase):
         self.assertEqual(self.engine.summary(run)["process"],
                          {"repair": False, "edit_mode": False, "compact_history": False, "confirm_margin_seconds": 0,
                           "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0,
-                          "exploration_map": False, "brief_tie": False, "sample_temperatures": []})
+                          "exploration_map": False, "brief_tie": False, "sample_temperatures": [], "tie_diff_lines": 80})
         self.assertEqual(self.run_case.call_count, 8)  # Two benchmarks of four problems; no quick check.
         self.assertNotIn("repair", run["loops"][1])
         self.assertNotIn("SEARCH", self.models.prompts[1])
