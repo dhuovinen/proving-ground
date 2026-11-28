@@ -331,6 +331,7 @@ fieldset.checks{border:0;padding:0;margin:10px 0}fieldset.checks legend,h3.sub{f
 /* How each loop runs: quick check and repair, close-call re-checks, edits, compact history */
 fieldset.process label.check{line-height:1.5}
 input.tiny{width:4.5em;display:inline-block;padding:1px 6px;margin:0 2px;font:inherit}
+input.short{width:9em;display:inline-block;padding:1px 6px;margin:0 2px;font:inherit}
 fieldset.process:disabled{opacity:.55}
 .timeline .repair-dot{fill:#f2c76b;stroke:#0f181d;stroke-width:1}
 .timeline .confirm-dot{fill:#bef0ce;stroke:#0f181d;stroke-width:1}

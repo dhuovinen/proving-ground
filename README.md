@@ -575,6 +575,11 @@ Three more options are for climbs that have stalled:
   With `escalate_temperature` and a temperature set, each step adds 0.1 to the
   temperature, up to 1.5. `record.escalation_level` and `record.temperature` show what each
   loop used.
+- **Temperature per sample** (`sample_temperatures`, a list with one number from 0 to 1.5
+  per sample, empty = off). Each sample uses its own temperature in place of the model's,
+  for example `[0.6, 0.9, 1.2]` with three samples, so every loop has a careful reply and an
+  adventurous one. With `escalate_temperature` each one still rises 0.1 per level, up to 1.5.
+  Each sample's `temperature` is kept in `record.samples`, so you can see which ones win.
 - **Trials** (`trial_loops`, 0–20, 0 = off). An attempt can score worse than the best but
   still be substantially different from it: it shares less than 40% of its lines with the
   best (`record.similarity_to_parent`) and solves at least one hidden problem. Such an
@@ -645,7 +650,8 @@ off), `--no-attempts`, `--no-examples`, `--thinking on|off|default` (`--thinking
 or `--timeout` as needed. The process options are `--repair`, `--edit-mode`,
 `--compact-history`, `--escalation`, `--escalate-temperature`, `--exploration-map`, `--brief-tie`
 (each with a `--no-` form),
-`--confirm-margin <seconds>`, `--samples <n>` and `--trial-loops <n>`; with
+`--confirm-margin <seconds>`, `--samples <n>`, `--sample-temperatures 0.6,0.9,1.2` (`none` clears
+it) and `--trial-loops <n>`; with
 `--continue` they change only the options given. `--solve-seconds 5|30` (default 5) sets a
 new climb's time limit per problem; a continued climb keeps its own. Ctrl+C stops following; the run continues in the reviewer. While
 a run is going, the reviewer refuses manual benchmarks, head-to-head runs and model calls.
@@ -654,8 +660,8 @@ Reviewer API: `GET /api/climbs`, `/api/climb/<id>`, `/api/climb/<id>/loop/<n>`; 
 `/api/climb-start` (`loops`, `provider`, `model`, optional `label`, `base_url`,
 `start_version_id`, `stagnation_after`, `include_attempts`, `include_examples` and the
 model settings, `inherit_history`, `repair`, `edit_mode`, `compact_history`,
-`confirm_margin_seconds`, `samples`, `escalation`, `escalate_temperature`, `trial_loops`, `exploration_map`, `brief_tie` and `max_time_seconds`, 5 or 30, default 30), `/api/climb-continue` (`run_id`, `loops`, optional
-`model_settings` and `process`, an object with any of those ten options),
+`confirm_margin_seconds`, `samples`, `escalation`, `escalate_temperature`, `trial_loops`, `exploration_map`, `brief_tie`, `sample_temperatures` and `max_time_seconds`, 5 or 30, default 30), `/api/climb-continue` (`run_id`, `loops`, optional
+`model_settings` and `process`, an object with any of those eleven options),
 `/api/climb-stop` (`run_id`), `/api/climb-resume` (`run_id`), `/api/climb-archive` (`run_id`
 or `run_ids`, optional `archived`, default true), `/api/climb-delete` (`run_id` or `run_ids`), `/api/climb-move` (`run_id` or `run_ids`, optional absolute `destination` folder; returns `moved_to`). Run summaries include
 `line_label` (E7.2), `origin_text`, `offset`, `root_id`, `parent`, `foundation`, `segments`, `process`, `time_limit_seconds`, the best-so-far

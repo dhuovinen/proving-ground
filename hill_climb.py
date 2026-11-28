@@ -66,6 +66,9 @@ OUTCOME_TEXT = {"first": "became the current best", "improved": "improved the sc
 # escalation: the invitation to be creative grows in steps the longer the stretch goes without
 #   improving (ESCALATION_LEVELS); off, it is the single invitation it always was.
 # escalate_temperature: with escalation and a set temperature, each step adds TEMPERATURE_STEP.
+# sample_temperatures: one temperature per sample (as many as samples), in place of the model's
+#   temperature, so each loop mixes careful and adventurous replies; empty uses the model's.
+#   With escalate_temperature each one still rises by TEMPERATURE_STEP per level.
 # trial_loops: a scored attempt that is worse but substantially different from the best (code
 #   similarity below TRIAL_SIMILARITY, at least one hidden problem solved) gets this many loops of
 #   its own, compared with its own best; it replaces the best only by beating it. 0 turns this off.
@@ -75,7 +78,8 @@ OUTCOME_TEXT = {"first": "became the current best", "improved": "improved the sc
 # brief_tie: a tie is shown by its approach, examples and a short difference, not its whole code.
 PROCESS_DEFAULTS = {"repair": False, "edit_mode": False, "compact_history": False, "confirm_margin_seconds": 0,
                     "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0,
-                    "exploration_map": False, "brief_tie": False}
+                    "exploration_map": False, "brief_tie": False,
+                    "sample_temperatures": []}
 FAMILY_SIMILARITY = 0.4
 FAMILY_COMPARE = 3  # An attempt is compared with each family's latest members, so families can drift.
 MAX_SAMPLES = 8
@@ -113,6 +117,14 @@ def process_from(params, current=None):
             if type(value) is not int or not (1 if name == "samples" else 0) <= value <= top:
                 raise ValueError(text)
             process[name] = value
+    spread = params.get("sample_temperatures")
+    if spread is not None:
+        if type(spread) is not list or any(type(t) not in (int, float) or not 0 <= t <= MAX_TEMPERATURE for t in spread):
+            raise ValueError(f"sample_temperatures must be a list of numbers from 0 to {MAX_TEMPERATURE}")
+        process["sample_temperatures"] = [float(t) for t in spread]
+    if process["sample_temperatures"] and len(process["sample_temperatures"]) != process["samples"]:
+        raise ValueError(f"sample_temperatures needs one temperature per sample ({process['samples']}); "
+                         "leave it empty to use the model's temperature")
     return process
 
 
@@ -557,8 +569,9 @@ class HillClimb:
             stale = min(stale, number - stretch["first_loop"])
         return 0 if stale < after else min(ESCALATION_LEVELS, 1 + (stale - after) // after)
 
-    def loop_temperature(self, run, level, process):
-        base = run["model"].get("temperature")
+    def loop_temperature(self, run, level, process, sample=None):
+        spread = process.get("sample_temperatures") or []
+        base = spread[(sample or 1) - 1] if spread else run["model"].get("temperature")
         if base is None or not level or not (process["escalation"] and process["escalate_temperature"]):
             return base
         return min(MAX_TEMPERATURE, round(base + TEMPERATURE_STEP * level, 2))
@@ -577,13 +590,13 @@ class HillClimb:
         level = self.escalation_level(run, number, process)
         built = self.build_prompt(run, level)
         (folder / "prompt.txt").write_text(built["prompt"], encoding="utf-8")
-        temperature = self.loop_temperature(run, level, process)
         count, records, made = process["samples"], [], []
         for sample in range(1, count + 1):
             where = folder if count == 1 else folder / f"sample-{sample}"
             where.mkdir(exist_ok=True)
             if count > 1:
                 self.set_progress(sample=sample, samples=count)
+            temperature = self.loop_temperature(run, level, process, sample)
             one, code, where = self.attempt(run, number, started, built, where, process, level, temperature,
                                             sample if count > 1 else None, records)
             records.append(one)
@@ -1397,6 +1410,8 @@ def main():
     parser.add_argument("--confirm-margin", type=float, metavar="SECONDS",
                         help="re-benchmark an improvement when a hidden problem is solved this close to the time limit; 0 = off")
     parser.add_argument("--samples", type=int, help=f"model calls per loop on the same prompt, the best counts (1 to {MAX_SAMPLES})")
+    parser.add_argument("--sample-temperatures", metavar="LIST",
+                        help="one temperature per sample, comma-separated (e.g. 0.6,0.9,1.2); 'none' clears it")
     parser.add_argument("--trial-loops", type=int, help="loops given to a worse but substantially different attempt; 0 = off")
     parser.add_argument("--solve-seconds", type=int, choices=TIME_LIMITS, default=5,
                         help="seconds each solver gets per problem (new climbs only; fixed for the whole climb)")
@@ -1406,7 +1421,10 @@ def main():
                                  ("compact_history", args.compact_history), ("escalation", args.escalation),
                                  ("escalate_temperature", args.escalate_temperature), ("samples", args.samples),
                                  ("trial_loops", args.trial_loops), ("exploration_map", args.exploration_map),
-                                 ("brief_tie", args.brief_tie), ("confirm_margin_seconds", args.confirm_margin))
+                                 ("brief_tie", args.brief_tie), ("confirm_margin_seconds", args.confirm_margin),
+                                 ("sample_temperatures", None if args.sample_temperatures is None else
+                                  [] if args.sample_temperatures.strip().lower() == "none" else
+                                  [float(t) for t in args.sample_temperatures.split(",") if t.strip()]))
                if v is not None}
     opener = build_opener(ProxyHandler({}))
 

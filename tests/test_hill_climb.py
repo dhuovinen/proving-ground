@@ -505,6 +505,26 @@ class HillClimbTests(unittest.TestCase):
             for word in ("cube", "rubik", "puzzle", "scrambl", "geometry", "known", "not been tried", "must differ", "depth"):
                 self.assertNotIn(word, prompt.lower())
 
+    def test_each_sample_can_have_its_own_temperature(self):
+        run = self.climb([reply(1, approach="A."), reply(0, note="a"), reply(2, approach="B."), reply(0, note="b")],
+                         loops=2, samples=2, sample_temperatures=[0.6, 1.2], temperature=0.9)
+        self.assertEqual([p.get("temperature") for p in self.models.params], [0.6, 1.2, 0.6, 1.2])
+        self.assertEqual([s["temperature"] for s in run["loops"][1]["samples"]], [0.6, 1.2])
+        self.assertEqual(run["loops"][1]["temperature"], 0.6)  # The sample that counted.
+
+    def test_sample_temperatures_rise_with_escalation(self):
+        run = self.climb([reply(1), reply(0, note="x"), reply(0, note="a"), reply(0, note="b"), reply(0, note="c"),
+                          reply(0, note="d")], loops=3, samples=2, sample_temperatures=[0.6, 1.0], stagnation_after=1, escalation=True,
+                         escalate_temperature=True)
+        self.assertEqual([r["escalation_level"] for r in run["loops"]], [0, 0, 1])
+        self.assertEqual([p.get("temperature") for p in self.models.params], [0.6, 1.0, 0.6, 1.0, 0.7, 1.1])
+
+    def test_sample_temperatures_need_one_per_sample(self):
+        for bad in ({"samples": 3, "sample_temperatures": [0.6, 0.9]}, {"samples": 2, "sample_temperatures": [0.6, 1.6]},
+                    {"samples": 2, "sample_temperatures": "0.6,0.9"}):
+            with self.assertRaises(ValueError):
+                self.climb([], loops=1, **bad)
+
     def test_without_escalation_the_single_invitation_is_unchanged(self):
         run = self.climb([reply(1)] + [reply(0, note=str(i)) for i in range(4)], stagnation_after=1, temperature=0.5,
                          escalate_temperature=True)
@@ -621,7 +641,7 @@ class HillClimbTests(unittest.TestCase):
         self.assertEqual(self.engine.summary(run)["process"],
                          {"repair": False, "edit_mode": False, "compact_history": False, "confirm_margin_seconds": 0,
                           "samples": 1, "escalation": False, "escalate_temperature": False, "trial_loops": 0,
-                          "exploration_map": False, "brief_tie": False})
+                          "exploration_map": False, "brief_tie": False, "sample_temperatures": []})
         self.assertEqual(self.run_case.call_count, 8)  # Two benchmarks of four problems; no quick check.
         self.assertNotIn("repair", run["loops"][1])
         self.assertNotIn("SEARCH", self.models.prompts[1])

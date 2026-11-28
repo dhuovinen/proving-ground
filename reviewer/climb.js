@@ -38,7 +38,7 @@ function startText(run){
   return run.start.kind==='version'?`${foundationText(run.start)} (saved version)`:'No code';
 }
 // How each loop runs. The same controls appear in the new-climb and continue forms.
-const PROCESS_OFF={repair:false,edit_mode:false,compact_history:false,confirm_margin_seconds:0,samples:1,escalation:false,escalate_temperature:false,trial_loops:0,exploration_map:false,brief_tie:false};
+const PROCESS_OFF={repair:false,edit_mode:false,compact_history:false,confirm_margin_seconds:0,samples:1,escalation:false,escalate_temperature:false,trial_loops:0,exploration_map:false,brief_tie:false,sample_temperatures:[]};
 const processBox=name=>document.querySelector(`[data-process="${name}"]`);
 function readProcess(box){
   const q=n=>box.querySelector(`[data-p="${n}"]`),margin=Number(q('margin').value);
@@ -46,9 +46,11 @@ function readProcess(box){
   const samples=q('multi').checked?Number(q('samples').value):1,trial=q('trial').checked?Number(q('trial_loops').value):0;
   if(!(Number.isInteger(samples)&&samples>=1&&samples<=8))throw new Error('Samples per loop must be a whole number from 1 to 8.');
   if(!(Number.isInteger(trial)&&trial>=0&&trial<=20))throw new Error('Trial loops must be a whole number from 1 to 20.');
+  const spread=q('spread').checked?q('temperatures').value.split(',').map(t=>t.trim()).filter(Boolean).map(Number):[];
+  if(q('spread').checked&&(spread.length!==samples||spread.some(t=>!(t>=0&&t<=1.5))))throw new Error(`Give one temperature from 0 to 1.5 per sample (${samples}), separated by commas.`);
   return {repair:q('repair').checked,edit_mode:q('edit_mode').checked,compact_history:q('compact_history').checked,confirm_margin_seconds:q('confirm').checked?margin:0,
     samples,escalation:q('escalation').checked,escalate_temperature:q('escalation').checked&&q('escalate_temperature').checked,trial_loops:trial,
-    exploration_map:q('exploration_map').checked,brief_tie:q('brief_tie').checked};
+    exploration_map:q('exploration_map').checked,brief_tie:q('brief_tie').checked,sample_temperatures:spread};
 }
 function fillProcess(box,p){
   p={...PROCESS_OFF,...(p||{})};const q=n=>box.querySelector(`[data-p="${n}"]`);
@@ -58,20 +60,21 @@ function fillProcess(box,p){
   q('escalation').checked=p.escalation;q('escalate_temperature').checked=p.escalate_temperature;
   q('trial').checked=p.trial_loops>0;if(p.trial_loops>0)q('trial_loops').value=p.trial_loops;
   q('exploration_map').checked=p.exploration_map;q('brief_tie').checked=p.brief_tie;
+  q('spread').checked=p.sample_temperatures.length>0;if(p.sample_temperatures.length)q('temperatures').value=p.sample_temperatures.join(', ');
 }
 function processText(p){
   p={...PROCESS_OFF,...(p||{})};
   return [p.repair&&'quick check and repair',p.confirm_margin_seconds>0&&`close calls re-checked (${p.confirm_margin_seconds} s)`,p.edit_mode&&'edits to the best',p.compact_history&&'compact history',
-    p.samples>1&&`best of ${p.samples} samples`,p.escalation&&(p.escalate_temperature?'escalating invitations and temperature':'escalating invitations'),p.trial_loops>0&&`${p.trial_loops}-loop trials`,p.exploration_map&&'exploration map',p.brief_tie&&'brief ties'].filter(Boolean).join(', ')||'no quick check, re-check or edits';
+    p.samples>1&&`best of ${p.samples} samples`,p.sample_temperatures.length>0&&`sample temperatures ${p.sample_temperatures.join(', ')}`,p.escalation&&(p.escalate_temperature?'escalating invitations and temperature':'escalating invitations'),p.trial_loops>0&&`${p.trial_loops}-loop trials`,p.exploration_map&&'exploration map',p.brief_tie&&'brief ties'].filter(Boolean).join(', ')||'no quick check, re-check or edits';
 }
-const sameProcess=(a,b)=>Object.keys(PROCESS_OFF).every(k=>({...PROCESS_OFF,...a})[k]===({...PROCESS_OFF,...b})[k]);
+const sameProcess=(a,b)=>Object.keys(PROCESS_OFF).every(k=>JSON.stringify(({...PROCESS_OFF,...a})[k])===JSON.stringify(({...PROCESS_OFF,...b})[k]));
 function loopNotes(r){ // What happened to a loop's code beyond the plain prompt -> reply -> benchmark.
   const rep=r.repair||{},c=r.confirmation,ch=r.change||{};
   return [ch.kind==='edit'&&(ch.lines_changed!=null?`edited the best (${ch.lines_changed} line${ch.lines_changed===1?'':'s'})`:'edits could not be applied'),ch.kind==='rewrite'&&r.process?.edit_mode&&'whole module',
     rep.used==='repaired'&&'repaired after the quick check',rep.triggered&&rep.used!=='repaired'&&'repair not used',
     c&&(c.passed?'close call, confirmed by a re-check':'close call, not confirmed by a re-check'),
     r.escalation_level>1&&`invitation level ${r.escalation_level}`,r.temperature!=null&&r.escalation_level>0&&r.process?.escalate_temperature&&`temperature ${r.temperature}`,
-    r.samples&&`best of ${r.samples.length} samples (sample ${r.sample}: ${r.samples.map(x=>x.score?`${x.score.solved}/${x.score.cases}`:(OUTCOMES[x.outcome]?.[0]||x.outcome).toLowerCase()).join(', ')})`,
+    r.samples&&`best of ${r.samples.length} samples (sample ${r.sample}: ${r.samples.map(x=>(x.score?`${x.score.solved}/${x.score.cases}`:(OUTCOMES[x.outcome]?.[0]||x.outcome).toLowerCase())+(r.process?.sample_temperatures?.length&&x.temperature!=null?` at ${x.temperature}`:'')).join(', ')})`,
     r.trial&&`trial ${r.trial.attempt} of ${r.trial.of}, from ${r.trial.from_loop}`,r.trial_started&&`started a ${r.trial_started.loops}-loop trial (similarity ${r.trial_started.similarity})`].filter(Boolean);
 }
 let processFilledFor=null;
