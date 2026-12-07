@@ -45,6 +45,21 @@ class FakeModel(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
+        if body["model"] == "overthinker":  # Thinks until cut off; with thinking off it replies at once.
+            if body.get("chat_template_kwargs", {}).get("enable_thinking") is False:
+                pieces = [{"delta": {"content": "APPROACH: From my notes.\n```python\ndef solve(value):\n    return 2\n```\n"}},
+                          {"delta": {}, "finish_reason": "stop"}]
+                usage = {"prompt_tokens": 5000, "completion_tokens": 30, "total_tokens": 5030,
+                         "completion_tokens_details": {"reasoning_tokens": 0}, "tokens_per_second": 50.0}
+            else:
+                pieces = [{"delta": {"reasoning": "Option A, "}}, {"delta": {"reasoning": "or maybe option B"}},
+                          {"delta": {}, "finish_reason": "length"}]
+                usage = {"prompt_tokens": 100, "completion_tokens": body["max_tokens"], "total_tokens": 100 + body["max_tokens"],
+                         "completion_tokens_details": {"reasoning_tokens": body["max_tokens"]}, "tokens_per_second": 70.0}
+            for piece in pieces:
+                self.wfile.write(f"data: {json.dumps({'choices': [piece]})}\n\n".encode())
+            self.wfile.write(f"data: {json.dumps({'choices': [], 'usage': usage})}\n\ndata: [DONE]\n\n".encode())
+            return
         if body["model"] == "slow":
             self.wfile.write(b'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n')
             self.wfile.flush()
@@ -111,6 +126,81 @@ class ModelClientTests(unittest.TestCase):
         self.assertIn("data: [DONE]", log["response"]["raw"])
         self.assertEqual(log["outcome"], "done")
         self.assertEqual(self.runs.logs()["logs"][0]["completion_tokens"], 21)
+
+    def test_thinking_budget_cuts_the_first_pass_and_asks_for_the_reply_with_thinking_off(self):
+        self.runs.start({"provider": "custom", "model": "overthinker", "prompt": "Improve this.", "thinking": "on",
+                         "max_tokens": 10_000, "thinking_budget": 6_000})
+        run = self.wait()
+        self.assertEqual(run["status"], "done")
+        first, second = [r["body"] for r in FakeModel.received]
+        self.assertEqual(first["max_tokens"], 6_000)
+        self.assertEqual(first["chat_template_kwargs"], {"enable_thinking": True})
+        self.assertEqual(second["max_tokens"], 4_000)  # The rest of max_tokens.
+        self.assertEqual((second["reasoning_effort"], second["chat_template_kwargs"]), ("none", {"enable_thinking": False}))
+        self.assertEqual(second["messages"][:2], first["messages"])
+        self.assertEqual(second["messages"][2]["role"], "assistant")
+        self.assertIn("Option A, or maybe option B", second["messages"][2]["content"])
+        self.assertNotIn("cut off before it was finished", second["messages"][2]["content"])
+        self.assertIn("thinking budget is used up", second["messages"][3]["content"])
+        self.assertEqual(run["code"], "def solve(value):\n    return 2\n")
+        self.assertEqual(run["approach"], "From my notes.")
+        self.assertEqual(run["reasoning"], "Option A, or maybe option B")
+        self.assertEqual(run["finish_reason"], "stop")
+        self.assertEqual(run["usage"]["completion_tokens"], 6_030)
+        self.assertEqual(run["usage"]["prompt_tokens"], 5_100)
+        self.assertEqual(run["usage"]["completion_tokens_details"], {"reasoning_tokens": 6_000})
+        self.assertEqual(run["usage"]["tokens_per_second"], 50.0)  # Rates are not added up.
+        self.assertEqual(run["budget"], {"thinking_budget": 6_000, "stopped": True, "first_pass": {
+            "finish_reason": "length", "usage": run["budget"]["first_pass"]["usage"], "reasoning_chars": 27, "reply_chars": 0}})
+        self.assertEqual((run["settings"]["max_tokens"], run["settings"]["thinking_budget"]), (10_000, 6_000))
+        log = self.runs.log(run["id"])
+        self.assertEqual(log["request"]["body"], first)
+        self.assertEqual(log["budget"]["follow_up_request"]["body"], second)
+        self.assertTrue(log["response"]["budget"]["stopped"])
+        self.assertIn("follow-up after the thinking budget", log["response"]["raw"])
+        self.assertEqual((self.logs / f"{run['id']}.stream.txt").read_text(),
+                         "--- thinking ---\nOption A, or maybe option B\n--- after thinking budget: reply ---\n"
+                         "APPROACH: From my notes.\n```python\ndef solve(value):\n    return 2\n```\n")
+
+    def test_a_reply_inside_the_thinking_budget_needs_no_second_call(self):
+        self.runs.start({"provider": "custom", "model": "m1", "prompt": "Improve this.", "thinking": "on",
+                         "max_tokens": 10_000, "thinking_budget": 6_000})
+        run = self.wait()
+        self.assertEqual(len(FakeModel.received), 1)
+        self.assertEqual(run["code"], "def solve(value):\n    return value\n")
+        self.assertEqual(run["budget"], {"thinking_budget": 6_000, "stopped": False})
+        self.assertEqual(run["usage"], {"completion_tokens": 21})
+
+    def test_a_reply_cut_off_at_the_budget_is_handed_back_with_the_notes(self):
+        run = {"reasoning": "Plan it.", "content": "APPROACH: half"}
+        body = self.runs.request_body({"model": "m", "prompt": "P", "thinking": "on", "max_tokens": 9_000,
+                                       "thinking_budget": 5_000}, self.url)
+        follow = self.runs.follow_up_body({"max_tokens": 9_000}, self.url, body, run)
+        self.assertIn("Plan it.", follow["messages"][-2]["content"])
+        self.assertIn("cut off before it was finished:\n\nAPPROACH: half", follow["messages"][-2]["content"])
+        self.assertEqual(follow["max_tokens"], 4_000)
+
+    def test_the_follow_up_keeps_extra_template_settings_and_an_extra_max_tokens(self):
+        params = {"model": "m", "prompt": "P", "thinking": "on", "thinking_budget": 5_000,
+                  "extra": {"max_tokens": 9_000, "chat_template_kwargs": {"enable_thinking": True, "keep": 1}}}
+        body = self.runs.request_body(params, self.url)
+        self.assertEqual(body["max_tokens"], 5_000)
+        follow = self.runs.follow_up_body(params, self.url, body, {"reasoning": "R", "content": ""})
+        self.assertEqual(follow["max_tokens"], 4_000)
+        self.assertEqual(follow["chat_template_kwargs"], {"enable_thinking": False, "keep": 1})
+
+    def test_thinking_budget_is_checked(self):
+        def body(**fields):
+            return self.runs.request_body({"model": "m", "prompt": "P", **fields}, self.url)
+        with self.assertRaisesRegex(ValueError, "thinking on or the server default"):
+            body(thinking="off", thinking_budget=5_000)
+        with self.assertRaisesRegex(ValueError, "leave at least 2,000"):
+            body(thinking="on", max_tokens=6_000, thinking_budget=5_000)
+        with self.assertRaisesRegex(ValueError, "Thinking budget must be a number from 1000"):
+            body(thinking="on", thinking_budget=500)
+        self.assertEqual(body(thinking="on", max_tokens=8_000, thinking_budget=5_000)["max_tokens"], 5_000)
+        self.assertEqual(body(thinking="default", thinking_budget=5_000)["max_tokens"], 5_000)
+        self.assertEqual(body(thinking="on", max_tokens=8_000)["max_tokens"], 8_000)
 
     def test_streamed_text_is_saved_under_headings(self):
         self.runs.start({"provider": "custom", "model": "m1", "prompt": "Improve this."})

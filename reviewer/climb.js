@@ -27,7 +27,7 @@ const visibleRuns=()=>$('climb-show-archived').checked?climbData.runs:climbData.
 const climbScore=s=>s&&s.solved!=null?`${s.solved}/${s.cases??10} · ${fmt(s.total_moves)}`:'—';
 const atRange=r=>r.loops_requested?`${loopName(r,1)}–${loopName(r,r.loops_requested)}`:'—';
 function climbColor(run){const order=[...climbData.runs].sort((a,b)=>a.created_at.localeCompare(b.created_at));return CLIMB_COLORS[Math.max(0,order.findIndex(r=>r.id===run.id))%CLIMB_COLORS.length];}
-function modelText(m){return [m.model,m.thinking==='off'?'thinking off':m.thinking==='on'?'thinking on':null,m.max_tokens?`max ${fmt(m.max_tokens)} tokens`:null].filter(Boolean).join(' · ');}
+function modelText(m){return [m.model,m.thinking==='off'?'thinking off':m.thinking==='on'?'thinking on':null,m.max_tokens?`max ${fmt(m.max_tokens)} tokens`:null,m.thinking_budget?`think ${fmt(m.thinking_budget)}`:null].filter(Boolean).join(' · ');}
 function foundationText(start){
   if(!start||start.kind!=='version')return 'No code';
   const v=versionById(start.version_id);return v?vShort(v):start.version_number?`v${start.version_number}`:'a saved version';

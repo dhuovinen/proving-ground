@@ -9,7 +9,7 @@ function saveModelPrefs(){
   const prefs=modelPrefs(),provider=$('llm-provider').value,info=llmInfo();
   prefs.provider=provider;prefs.models={...prefs.models,[provider]:$('llm-model').value.trim()};
   if(info?.base_url_editable)prefs.base={...prefs.base,[provider]:$('llm-base-url').value.trim()};
-  Object.assign(prefs,{thinking:$('llm-thinking').value,temperature:$('llm-temperature').value,maxTokens:$('llm-max-tokens').value,
+  Object.assign(prefs,{thinking:$('llm-thinking').value,temperature:$('llm-temperature').value,maxTokens:$('llm-max-tokens').value,thinkingBudget:$('llm-thinking-budget').value,
     timeout:$('llm-timeout').value,system:$('llm-system').value,extra:$('llm-extra').value});
   try{localStorage.setItem(MODEL_PREFS,JSON.stringify(prefs));}catch{}
 }
@@ -33,7 +33,7 @@ async function loadProviders(){
   $('llm-provider').replaceChildren(...llmProviders.map(p=>new Option(p.label,p.id)));
   $('llm-provider').value=llmProviders.some(p=>p.id===prefs.provider)?prefs.provider:llmProviders[0].id;
   $('llm-thinking').value=prefs.thinking||(prefs.thinkingOff?'off':'default');$('llm-temperature').value=prefs.temperature??'';
-  $('llm-max-tokens').value=prefs.maxTokens??'';$('llm-timeout').value=prefs.timeout||600;
+  $('llm-max-tokens').value=prefs.maxTokens??'';$('llm-thinking-budget').value=prefs.thinkingBudget??'';$('llm-timeout').value=prefs.timeout||600;
   $('llm-system').value=(prefs.system===OLD_SYSTEM?null:prefs.system)??data.default_system;$('llm-extra').value=prefs.extra||'{}';
   $('llm-log-dir').textContent=data.log_dir;renderProvider();
 }
@@ -48,7 +48,7 @@ function modelSettings(){
   if(!extra||typeof extra!=='object'||Array.isArray(extra))throw Error('Extra request fields must be a JSON object.');
   return {provider:$('llm-provider').value,base_url:$('llm-base-url').value.trim(),model:$('llm-model').value.trim(),
     system:$('llm-system').value,extra,thinking:$('llm-thinking').value,
-    temperature:optionalNumber('llm-temperature'),max_tokens:optionalNumber('llm-max-tokens'),timeout_seconds:optionalNumber('llm-timeout')};
+    temperature:optionalNumber('llm-temperature'),max_tokens:optionalNumber('llm-max-tokens'),thinking_budget:optionalNumber('llm-thinking-budget'),timeout_seconds:optionalNumber('llm-timeout')};
 }
 function showRun(run){
   const running=run?.status==='running';
@@ -117,13 +117,13 @@ function useLogInDraft(log){
   applyRun({id:log.id,code:response.extracted_code,approach:response.extracted_approach,model:log.model,provider:log.provider,
     provider_label:info?.label||log.provider,settings:{base_url:log.request.url.replace(/\/chat\/completions$/,''),
     thinking:body.chat_template_kwargs?.enable_thinking===true?'on':body.reasoning_effort==='none'?'off':'default',
-    ...(body.max_tokens?{max_tokens:body.max_tokens}:{}),...(body.temperature!=null?{temperature:body.temperature}:{}),log_id:log.id},
+    ...(response.budget?{thinking_budget:response.budget.thinking_budget}:body.max_tokens?{max_tokens:body.max_tokens}:{}),...(body.temperature!=null?{temperature:body.temperature}:{}),log_id:log.id},
     finish_reason:response.finish_reason,usage:response.usage,elapsed_seconds:log.elapsed_seconds});
   $('save-version-status').textContent=`Loaded the reply from ${new Date(log.started_at).toLocaleString()} (${log.model}). Check the parent and title, then save it in step 4.`;
   $('version-form').scrollIntoView({behavior:'smooth',block:'start'});
 }
 $('llm-provider').onchange=()=>{renderProvider();saveModelPrefs();};
-for(const id of ['llm-model','llm-base-url','llm-thinking','llm-temperature','llm-max-tokens','llm-timeout','llm-system','llm-extra'])$(id).addEventListener('change',saveModelPrefs);
+for(const id of ['llm-model','llm-base-url','llm-thinking','llm-temperature','llm-max-tokens','llm-thinking-budget','llm-timeout','llm-system','llm-extra'])$(id).addEventListener('change',saveModelPrefs);
 $('llm-list-models').onclick=async()=>{
   const button=$('llm-list-models');button.disabled=true;llmStatus('Listing models…');
   try{const {models}=await api('/api/llm-models',{provider:$('llm-provider').value,base_url:$('llm-base-url').value.trim()});

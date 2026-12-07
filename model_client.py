@@ -30,14 +30,18 @@ class StreamFile:
     """
     SYNC_SECONDS = 1.0
 
-    def __init__(self, path):
+    def __init__(self, path, label=""):
         self.path, self.handle, self.kind, self.synced, self.failed = path, None, None, time.monotonic(), False
+        self.label = label  # Prefixes each section heading, e.g. for the reply after a thinking budget.
 
     def add(self, kind, text):
         if self.failed:
             return
+        kind = self.label + kind
         try:
             if self.handle is None:
+                if self.path.exists() and self.path.stat().st_size:
+                    self.kind = "earlier call"  # A follow-up call's sections start on a new line.
                 self.handle = open(self.path, "a", encoding="utf-8")
             if kind != self.kind:
                 self.handle.write(("\n" if self.kind else "") + f"--- {kind} ---\n")
@@ -84,6 +88,16 @@ CONSIDERED = re.compile(r"^[\s>*#_-]*considered[\s*_]*:[\s*_]*(.+?)(?=\n\s*\n|\n
 MAX_PROMPT = 240_000
 # "default" sends no thinking switch, so the server decides; "on" and "off" ask for it explicitly.
 THINKING = (None, "default", "on", "off")
+# Thinking budget: the first pass may use this many tokens. If it is cut off there, a follow-up call
+# with thinking off hands back the thinking so far as notes and asks for the reply, within the rest of
+# max_tokens. The server counts the tokens, so the cut is exact for any model.
+MIN_BUDGET = 1_000
+MIN_REPLY_TOKENS = 2_000  # Room max_tokens must leave after the budget for the follow-up's reply.
+BUDGET_NOTES = "My thinking so far, cut off at the thinking budget:\n\n"
+BUDGET_PARTIAL = "\n\nMy reply so far, cut off before it was finished:\n\n"
+BUDGET_FOLLOW_UP = ("Your thinking budget is used up, so your thinking so far is above as notes and thinking is now "
+                    "off. Do not continue the analysis. Write your complete reply now, in the response format the "
+                    "first message asks for, carrying out the approach your notes were heading towards.")
 
 
 def load_env(path):
@@ -139,6 +153,23 @@ def is_loopback(url):
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+def add_usage(first, second):
+    """Token usage of two calls added up: token counts are summed, nested ones too; rates, timings and other
+    fields come from second, or from first when second lacks them."""
+    if not first or not second:
+        return second or first
+    total = dict(second)
+    for key, value in first.items():
+        other = second.get(key)
+        if isinstance(value, dict) and isinstance(other, dict):
+            total[key] = add_usage(value, other)
+        elif "tokens" in key and "per_second" not in key and type(value) is int and type(other) is int:
+            total[key] = value + other
+        elif key not in second:
+            total[key] = value
+    return total
 
 
 def number(value, name, low, high, *, integer=False):
@@ -229,15 +260,62 @@ class ModelRuns:
         if thinking not in THINKING:
             raise ValueError("thinking must be 'on', 'off' or 'default'")
         if thinking in ("on", "off"):
-            # Honoured by Ollama, OpenRouter and OpenAI alike.
-            body["reasoning_effort"] = "medium" if thinking == "on" else "none"
-            # oMLX, vLLM and llama.cpp ignore that and read the chat template's own
-            # switch. OpenRouter and OpenAI don't use it, and OpenAI rejects unknown fields.
-            # oMLX leaves Qwen thinking off unless this switch asks for it.
-            if params.get("provider") != "openrouter" and urlsplit(url).hostname != "api.openai.com":
-                body["chat_template_kwargs"] = {"enable_thinking": thinking == "on"}
+            body.update(self.thinking_switch(thinking == "on", params, url))
         body.update({k: v for k, v in extra.items() if k not in ("messages", "stream")})
+        budget = self.thinking_budget(params, thinking, self.total_tokens(params))
+        if budget is not None:
+            body["max_tokens"] = budget  # The first pass stops here; see follow_up_body.
         return body
+
+    @staticmethod
+    def thinking_switch(on, params, url):
+        # reasoning_effort is honoured by Ollama, OpenRouter and OpenAI alike.
+        switch = {"reasoning_effort": "medium" if on else "none"}
+        # oMLX, vLLM and llama.cpp ignore that and read the chat template's own
+        # switch. OpenRouter and OpenAI don't use it, and OpenAI rejects unknown fields.
+        # oMLX leaves Qwen thinking off unless this switch asks for it.
+        if params.get("provider") != "openrouter" and urlsplit(url).hostname != "api.openai.com":
+            switch["chat_template_kwargs"] = {"enable_thinking": on}
+        return switch
+
+    @staticmethod
+    def total_tokens(params):
+        """The call's max tokens as sent: an integer max_tokens in the extra fields wins, as in the body."""
+        extra = params.get("extra") if isinstance(params.get("extra"), dict) else {}
+        if type(extra.get("max_tokens")) is int:
+            return extra["max_tokens"]
+        return number(params.get("max_tokens"), "Max tokens", 1, 1_000_000, integer=True)
+
+    @staticmethod
+    def thinking_budget(params, thinking, max_tokens):
+        """The validated thinking budget in tokens, or None when there is none."""
+        budget = number(params.get("thinking_budget"), "Thinking budget", MIN_BUDGET, 1_000_000, integer=True)
+        if budget is None:
+            return None
+        if thinking == "off":
+            raise ValueError("A thinking budget needs thinking on or the server default, not off")
+        if max_tokens is not None and max_tokens - budget < MIN_REPLY_TOKENS:
+            raise ValueError(f"The thinking budget must leave at least {MIN_REPLY_TOKENS:,} of the max tokens "
+                             "for the reply")
+        return budget
+
+    def follow_up_body(self, params, url, body, run):
+        """The second call after the first pass hit the thinking budget: thinking off, the thinking so far
+        as notes, and the rest of max_tokens for the reply."""
+        notes = BUDGET_NOTES + (run["reasoning"].strip() or "(none)")
+        if run["content"].strip():  # Thinking had ended and the reply was under way.
+            notes += BUDGET_PARTIAL + run["content"].strip()
+        follow = {k: v for k, v in body.items() if k not in ("messages", "max_tokens")}
+        switch = self.thinking_switch(False, params, url)
+        if "chat_template_kwargs" in switch:  # Keep any other template settings from the extra fields.
+            switch["chat_template_kwargs"] = {**(body.get("chat_template_kwargs") or {}), **switch["chat_template_kwargs"]}
+        follow.update(switch)
+        follow["messages"] = body["messages"] + [{"role": "assistant", "content": notes},
+                                                 {"role": "user", "content": BUDGET_FOLLOW_UP}]
+        total = self.total_tokens(params)
+        if total is not None:
+            follow["max_tokens"] = total - body["max_tokens"]
+        return follow
 
     def status(self):
         """The latest call started from the reviewer's model step (climb calls are not shown there)."""
@@ -263,8 +341,12 @@ class ModelRuns:
         timeout = number(params.get("timeout_seconds"), "Timeout", 5, 3600) or 600
         now = datetime.now(timezone.utc)
         log_id = now.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+        budget = self.thinking_budget(params, params.get("thinking"), self.total_tokens(params))
+        total = self.total_tokens(params) if budget else body.get("max_tokens")  # With a budget, body has the first pass's.
         settings = {"base_url": url, "thinking": params.get("thinking") or "default",
-                    **{k: body[k] for k in ("temperature", "max_tokens") if k in body},
+                    **({"temperature": body["temperature"]} if "temperature" in body else {}),
+                    **({"max_tokens": total} if total is not None else {}),
+                    **({"thinking_budget": budget} if budget else {}),
                     "system": body["messages"][0]["content"] if body["messages"][0]["role"] == "system" else "",
                     "extra": params.get("extra") or {}, "log_id": log_id}
         with self.lock:
@@ -273,7 +355,7 @@ class ModelRuns:
             run = {"id": log_id, "origin": origin, "status": "running", "provider": info["id"], "provider_label": info["label"],
                    "model": body["model"], "settings": settings, "content": "", "reasoning": "", "code": "", "approach": "",
                    "usage": None, "finish_reason": None, "error": None, "started": time.time(), "finished": None,
-                   "started_at": now.isoformat(), "log_file": str(self.log_dir / f"{log_id}.json"), "stop": False}
+                   "started_at": now.isoformat(), "log_file": str(self.log_dir / f"{log_id}.json"), "stop": False, "budget": None}
             if origin != "climb":
                 self.run = run
         redacted = {k: ("Bearer [redacted]" if k == "Authorization" else v) for k, v in headers.items()}
@@ -284,7 +366,8 @@ class ModelRuns:
         self.write_log(log)
         print(f"[model] {log_id} -> {info['label']} {body['model']} ({len(body['messages'][-1]['content'])} prompt chars)", flush=True)
         request = Request(url + "/chat/completions", method="POST", headers=headers, data=json.dumps(body).encode())
-        threading.Thread(target=self.work, args=(run, request, timeout, log), daemon=True).start()
+        follow = (params, url, headers, body) if budget else None
+        threading.Thread(target=self.work, args=(run, request, timeout, log, follow), daemon=True).start()
         return run
 
     def call(self, params, *, should_stop=None, poll_seconds=0.5):
@@ -322,26 +405,58 @@ class ModelRuns:
         with self.lock:
             run.update(fields)
 
-    def work(self, run, request, timeout, log):
+    def exchange(self, run, request, timeout, raw, log, label=""):
+        """Send one request and read its reply into run; returns the HTTP status and headers."""
+        with self.open(request, timeout) as response:
+            status, response_headers = response.status, dict(response.headers)
+            with self.lock:
+                self.responses[run["id"]] = response
+            if "text/event-stream" in response.headers.get("Content-Type", ""):
+                stream = StreamFile(self.log_dir / f"{log['id']}.stream.txt", label)
+                log["stream_file"] = str(stream.path)
+                self.write_log(log)
+                self.update(run, stream_file=str(stream.path))
+                try:
+                    self.read_stream(run, response, raw, stream)
+                finally:
+                    stream.close()
+            else:
+                text = response.read().decode("utf-8", "replace")
+                raw.append(text)
+                self.read_message(run, json.loads(text))
+        with self.lock:  # A stop after this point must not reach for a finished response.
+            self.responses.pop(run["id"], None)
+        return status, response_headers
+
+    def follow_up(self, run, timeout, raw, log, follow):
+        """After the first pass stopped at the thinking budget, ask for the reply with thinking off."""
+        params, url, headers, body = follow
+        follow_body = self.follow_up_body(params, url, body, run)
+        with self.lock:
+            if run["stop"]:  # Stopped while the first pass was ending: send nothing more.
+                return None
+            first = {"finish_reason": run["finish_reason"], "usage": run["usage"],
+                     "reasoning_chars": len(run["reasoning"]), "reply_chars": len(run["content"])}
+            run.update(content="", finish_reason=None, usage=None,
+                       budget={"thinking_budget": body["max_tokens"], "stopped": True, "first_pass": first})
+        log["budget"] = {**run["budget"], "follow_up_request": {"url": url + "/chat/completions", "body": follow_body}}
+        raw.append("\n--- follow-up after the thinking budget ---\n")
+        print(f"[model] {log['id']} hit its thinking budget of {body['max_tokens']} tokens; asking for the reply", flush=True)
+        request = Request(url + "/chat/completions", method="POST", headers=headers, data=json.dumps(follow_body).encode())
+        result = self.exchange(run, request, timeout, raw, log, "after thinking budget: ")
+        with self.lock:
+            run["usage"] = add_usage(first["usage"], run["usage"])
+        return result
+
+    def work(self, run, request, timeout, log, follow=None):
         raw, status, response_headers = [], None, {}
         try:
-            with self.open(request, timeout) as response:
-                status, response_headers = response.status, dict(response.headers)
-                with self.lock:
-                    self.responses[run["id"]] = response
-                if "text/event-stream" in response.headers.get("Content-Type", ""):
-                    stream = StreamFile(self.log_dir / f"{log['id']}.stream.txt")
-                    log["stream_file"] = str(stream.path)
-                    self.write_log(log)
-                    self.update(run, stream_file=str(stream.path))
-                    try:
-                        self.read_stream(run, response, raw, stream)
-                    finally:
-                        stream.close()
+            status, response_headers = self.exchange(run, request, timeout, raw, log)
+            if follow and not run["stop"]:
+                if run["finish_reason"] == "length":
+                    status, response_headers = self.follow_up(run, timeout, raw, log, follow) or (status, response_headers)
                 else:
-                    text = response.read().decode("utf-8", "replace")
-                    raw.append(text)
-                    self.read_message(run, json.loads(text))
+                    self.update(run, budget={"thinking_budget": follow[3]["max_tokens"], "stopped": False})
             outcome = "stopped" if run["stop"] else "done"
             error = None if outcome == "done" else "Stopped by reviewer"
         except HTTPError as failure:
@@ -360,7 +475,7 @@ class ModelRuns:
         log["response"] = {"status": status, "headers": response_headers, "raw": "".join(raw),
                            "content": final["content"], "reasoning": final["reasoning"], "usage": final["usage"],
                            "finish_reason": final["finish_reason"], "extracted_code": final["code"],
-                           "extracted_approach": final["approach"]}
+                           "extracted_approach": final["approach"], "budget": final.get("budget")}
         log.update(error=error, outcome=outcome, finished_at=datetime.now(timezone.utc).isoformat(),
                    elapsed_seconds=round(final["finished"] - final["started"], 2))
         try:

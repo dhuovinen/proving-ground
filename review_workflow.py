@@ -130,6 +130,15 @@ def trace(forward, start, moves):
             "current_state": states[-1]}
 
 
+def budget_text(tokens):
+    """The prompt's note on a thinking budget, so the model can pace its thinking; empty without one."""
+    if not tokens:
+        return ""
+    return (f"\nTHINKING BUDGET\nYou may think for about {tokens:,} tokens before replying. If your thinking reaches "
+            "that, it is cut off and you are asked to write your reply straight away from your thinking so far, with "
+            "no more thinking. Settle on an approach well before then and leave room to check it.\n")
+
+
 class ReviewWorkflow:
     def __init__(self, *, forward, base_url, api_token, store_path,
                  candidate_path=None, judge_token=None, seconds=30, cases_path=None, legacy_run=None,
@@ -293,7 +302,7 @@ class ReviewWorkflow:
             results.append(entry)
         return results
 
-    def repair_prompt(self, *, failure, code=None, best_code=None, edits=None, seconds=None):
+    def repair_prompt(self, *, failure, code=None, best_code=None, edits=None, seconds=None, thinking_budget=None):
         """Ask for a minimal fix after a failed quick check. It carries no history and no hidden problem."""
         head = ("Write an executable Python algorithm.\n\nOBJECTIVE\nThe solver below failed a quick check before "
                 "scoring. Fix it with the smallest change that makes it work, keeping its approach.\n")
@@ -306,7 +315,8 @@ class ReviewWorkflow:
         response = ("\nREVIEW BEFORE REPLYING\n" + REVIEW_CHECKLIST + "\n\nRESPONSE FORMAT\n"
                     "Reply in exactly this order, with nothing else:\n"
                     "1. One line starting \"APPROACH:\" that says what you fixed, in at most two sentences.\n"
-                    "2. The complete corrected Python module in a single ```python code block.\n")
+                    "2. The complete corrected Python module in a single ```python code block.\n"
+                    + budget_text(thinking_budget))
         prompt = head + body + response
         self.check_prompt(prompt)
         return prompt
@@ -818,7 +828,7 @@ class ReviewWorkflow:
     def prompt(self, *, version_id=None, from_scratch=False, include_examples=True, include_attempts=True,
                attempts=None, tie=None, stale_loops=0, edit_mode=False, keep_recent=None, seconds=None,
                level=None, tried=None, trial=None, overall_version_id=None, families=None, brief_tie=False,
-               tie_diff_lines=TIE_DIFF_LINES):
+               tie_diff_lines=TIE_DIFF_LINES, thinking_budget=None):
         """Build a generation prompt: the problem, the current best solution and its score, and evidence.
 
         With no best solution it rests on the problem statement and the examples alone.
@@ -837,6 +847,7 @@ class ReviewWorkflow:
         overall best (overall_version_id) stays as it is. families (lists of attempts, see
         exploration_block) replaces the attempt list with an exploration map and asks each reply for a
         CONSIDERED: line. brief_tie shows a tie's approach, examples and only a short difference.
+        thinking_budget (tokens) tells the model how long it may think before it is asked for its reply.
         """
         for name, value in (("from_scratch", from_scratch), ("include_examples", include_examples),
                             ("include_attempts", include_attempts)):
@@ -907,7 +918,7 @@ Reply in exactly this order, with nothing else:
 1. One line starting "APPROACH:" that succinctly describes the approach you implemented,
    in at most three sentences. Later attempts will see it next to this attempt's score.
 {second}
-"""
+""" + budget_text(thinking_budget)
         tie_block = self.tie_block(best, tie, brief=brief_tie, seconds=seconds,
                                                           diff_lines=tie_diff_lines) if best and tie else ""
         prompt = head + body + tie_block + response

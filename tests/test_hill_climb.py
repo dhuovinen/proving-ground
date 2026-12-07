@@ -410,6 +410,22 @@ class HillClimbTests(unittest.TestCase):
         self.assertEqual([r["model"] for r in run["loops"]], ["m", "other"])
         self.assertEqual([s["max_tokens"] for s in run["segments"]], [100, 200])
 
+    def test_a_thinking_budget_is_sent_shown_in_the_prompt_and_recorded_per_stretch(self):
+        budgeted = {**reply(2), "budget": {"thinking_budget": 40000, "stopped": True}}
+        run = self.climb([reply(1)], max_tokens=65536)
+        self.assertNotIn("THINKING BUDGET", self.models.prompts[0])
+        self.continue_run(run, [budgeted], model_settings={"provider": "fake", "model": "m", "thinking": "on",
+                                                           "max_tokens": 65536, "thinking_budget": 40000})
+        self.assertNotIn("thinking_budget", self.models.params[0])
+        self.assertEqual(self.models.params[1]["thinking_budget"], 40000)
+        self.assertIn("THINKING BUDGET\nYou may think for about 40,000 tokens", self.models.prompts[1])
+        self.assertEqual([s["thinking_budget"] for s in run["segments"]], [None, 40000])
+        self.assertEqual([r["budget_stopped"] for r in run["loops"]], [False, True])
+        self.assertEqual(self.engine.summary(run)["thinking_budget"], 40000)
+        version = self.workflow.versions.get(run["loops"][1]["version_id"])
+        self.assertEqual(version["settings"]["thinking_budget"], 40000)
+        self.assertTrue(version["settings"]["budget"]["stopped"])
+
     def test_a_stretch_with_thinking_on_records_what_came_back(self):
         run = self.climb([reply(1)])
         self.continue_run(run, [reply(2, reasoning="Try a deeper search.")],

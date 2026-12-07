@@ -47,7 +47,8 @@ RETRY_WAIT_SECONDS = (5, 30)
 DEFAULT_STAGNATION_AFTER = 3
 # Words that show a model has recognised the domain. Recorded for study, never scored.
 DOMAIN_TERMS = re.compile(r"rubik|\bcube\b|cubie|facelet|sticker|kociemba|thistlethwaite|singmaster|god'?s number|\bcfop\b", re.I)
-MODEL_FIELDS = ("provider", "model", "base_url", "thinking", "temperature", "max_tokens", "timeout_seconds", "system", "extra")
+MODEL_FIELDS = ("provider", "model", "base_url", "thinking", "temperature", "max_tokens", "thinking_budget", "timeout_seconds",
+                "system", "extra")
 OUTCOME_TEXT = {"first": "became the current best", "improved": "improved the score and became the current best",
                 "tied": "tied the current best, so did not replace it", "worse": "scored worse, so was rejected",
                 "no_code": "returned no usable code", "invalid_code": "returned code that was not valid",
@@ -400,7 +401,8 @@ class HillClimb:
         """One stretch of loops asked for at once: the start of a run or a later continuation."""
         return {"first_loop": first, "last_loop": last, "added_at": at, "model": model["model"],
                 "provider_label": model.get("provider_label"), "thinking": model.get("thinking", "default"),
-                "max_tokens": model.get("max_tokens"), "process": process or dict(PROCESS_DEFAULTS)}
+                "max_tokens": model.get("max_tokens"), "thinking_budget": model.get("thinking_budget"),
+                "process": process or dict(PROCESS_DEFAULTS)}
 
     def segments(self, run):
         return run.get("segments") or [self.segment(1, run["loops_requested"], run["model"], run["created_at"])]
@@ -711,6 +713,7 @@ class HillClimb:
                   "reasoning_chars": len(reply["reasoning"]),  # 0 shows the setting asked for thinking but none came back.
                   "model_log_id": reply["id"], "model_seconds": reply["elapsed_seconds"], "usage": reply["usage"],
                   "finish_reason": reply["finish_reason"], "approach": reply["approach"],
+                  "budget_stopped": bool((reply.get("budget") or {}).get("stopped")),
                   "considered": extract_considered(reply["content"]) if process["exploration_map"] else "",
                   "domain_terms": sorted({term.lower() for term in terms}), "version_id": None, "version_number": None,
                   "sha256": None, "score": None, "benchmark_seconds": None, "process": process,
@@ -750,8 +753,10 @@ class HillClimb:
         if stretch is None or "process" not in stretch:  # Climbs from before settings were recorded per stretch.
             return
         model = run["model"]
-        recorded = (stretch["model"], stretch["thinking"], stretch["max_tokens"], {**PROCESS_DEFAULTS, **stretch["process"]})
-        running = (model["model"], model.get("thinking", "default"), model.get("max_tokens"), process)
+        recorded = (stretch["model"], stretch["thinking"], stretch["max_tokens"], stretch.get("thinking_budget"),
+                    {**PROCESS_DEFAULTS, **stretch["process"]})
+        running = (model["model"], model.get("thinking", "default"), model.get("max_tokens"), model.get("thinking_budget"),
+                   process)
         if recorded != running:
             raise Paused(f"Loop {number} would run on settings that differ from its stretch's record, so it was "
                          "not run. Stop and continue the climb to start a new stretch.")
@@ -831,9 +836,11 @@ class HillClimb:
         if change.get("error"):
             best = self.problem.versions.get(parent["version_id"])["code"]
             edits = "\n".join(m.group(0) for m in EDIT_BLOCK.finditer(reply["content"]))
-            prompt = self.problem.repair_prompt(failure=failure, best_code=best, edits=edits, seconds=self.limit(run))
+            prompt = self.problem.repair_prompt(failure=failure, best_code=best, edits=edits, seconds=self.limit(run),
+                                                thinking_budget=run["model"].get("thinking_budget"))
         else:
-            prompt = self.problem.repair_prompt(failure=failure, code=code, seconds=self.limit(run))
+            prompt = self.problem.repair_prompt(failure=failure, code=code, seconds=self.limit(run),
+                                                thinking_budget=run["model"].get("thinking_budget"))
         (folder / "repair_prompt.txt").write_text(prompt, encoding="utf-8")
         if code:
             (folder / "solver_original.py").write_text(code, encoding="utf-8")
@@ -895,7 +902,8 @@ class HillClimb:
                                        trial={"left": trial["left"], "of": trial["of"]} if trial else None,
                                        overall_version_id=run["best"]["version_id"] if run["best"] else None,
                                        families=families, brief_tie=process["brief_tie"],
-                                       tie_diff_lines=process["tie_diff_lines"])
+                                       tie_diff_lines=process["tie_diff_lines"],
+                                       thinking_budget=run["model"].get("thinking_budget"))
         except ValueError as error:  # A prompt that would disclose a scoring problem must not be sent.
             raise Paused(str(error)) from None
 
@@ -989,7 +997,9 @@ class HillClimb:
                          "change": record["change"]["kind"], "repaired": record.get("repair", {}).get("used") == "repaired",
                          **({"sample": record["sample"], "temperature_used": record.get("temperature")}
                             if record.get("sample") else {}),
-                         **{k: run["model"][k] for k in ("thinking", "temperature", "max_tokens", "base_url") if k in run["model"]}}})
+                         **{k: run["model"][k] for k in ("thinking", "temperature", "max_tokens", "thinking_budget", "base_url")
+                            if k in run["model"]},
+                         **({"budget": reply["budget"]} if reply.get("budget") else {})}})
         started = time.time()
         report = self.measure(run, version["id"])
         write_json(folder / "benchmark.json", report)
@@ -1346,7 +1356,7 @@ class HillClimb:
             "model": run["model"]["model"], "provider": run["model"]["provider_label"], "loops_done": len(loops),
             "curve": curve, "points": points, "outcomes": counts, "improvements": improvements,
             "first_valid_loop": valid[0] if valid else None, "thinking": run["model"].get("thinking", "default"),
-            "max_tokens": run["model"].get("max_tokens"),
+            "max_tokens": run["model"].get("max_tokens"), "thinking_budget": run["model"].get("thinking_budget"),
             "domain_term_loops": sum(bool(r.get("domain_terms")) for r in loops), "progress": progress,
             "offset": offset, "root_id": chain[0][0]["id"] if chain else run["id"],
             "parent": {"run_id": chain[-1][0]["id"], "loop": chain[-1][1]} if chain else None,
@@ -1405,6 +1415,8 @@ def main():
     parser.add_argument("--thinking-off", action="store_true", help="same as --thinking off")
     parser.add_argument("--temperature", type=float)
     parser.add_argument("--max-tokens", type=int)
+    parser.add_argument("--thinking-budget", type=int, metavar="TOKENS",
+                        help="tokens the model may think before it is asked for its reply (needs --max-tokens room left)")
     parser.add_argument("--timeout", type=float, help="seconds allowed for one model call")
     for name, text in (("repair", "quick check on example problems, then one model call to fix a failure"),
                        ("edit-mode", "ask for edits to the current best instead of a whole new module"),
@@ -1460,7 +1472,8 @@ def main():
         "loops": args.loops, "provider": args.provider, "model": args.model, "label": args.label, "base_url": args.base_url,
         "start_version_id": args.start_version, "stagnation_after": args.stagnation_after, "include_attempts": not args.no_attempts,
         "include_examples": not args.no_examples, "thinking": "off" if args.thinking_off else args.thinking,
-        "temperature": args.temperature, "max_tokens": args.max_tokens, "timeout_seconds": args.timeout,
+        "temperature": args.temperature, "max_tokens": args.max_tokens,
+        "thinking_budget": args.thinking_budget, "timeout_seconds": args.timeout,
         "max_time_seconds": args.solve_seconds, **process})
     print(f"Run {run['id']} started. Ctrl+C stops following; the run keeps going in the reviewer.", flush=True)
     follow(call, run, 0)

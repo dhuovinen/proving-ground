@@ -219,6 +219,37 @@ into the request body (for example
 `{"chat_template_kwargs": {"enable_thinking": false}}` for vLLM). The step 1 prompt
 is refused if it contains any hidden problem's state.
 
+**Thinking budget.** A model with thinking on can spend its whole max tokens thinking and
+never write code. In E2.4, 31 of Qwen4-35B-A3B-oQ4e-mtp's 60 samples used all 65,536 tokens
+on thinking and came back with no code, about 16 minutes each, while its best sample
+thought for about 26,500 tokens. Set **Thinking budget** (step 2, or `thinking_budget` in
+the API) to cap the thinking. The call then runs in up to two passes:
+
+1. **First pass.** It is the normal request with `max_tokens` set to the budget, so the
+   server counts the tokens and the cut is exact for any model. A reply that finishes
+   inside the budget is used as it is, with no second call.
+2. **Follow-up, only when the first pass is cut off** (`finish_reason: "length"`). A second
+   request has thinking off and the rest of max tokens (max tokens minus the budget). It
+   carries the same messages, then the thinking so far as an assistant message of notes
+   (and the reply so far, when thinking had already ended), then a user message saying the
+   budget is used up and asking for the complete reply in the required format.
+
+The prompt also tells the model about the budget in a `THINKING BUDGET` section (climb
+loops and repairs), so it can settle on an approach in time. The section names only the
+token count and what happens at it, never the problem. The budget needs thinking on or the
+server default, at least 1,000 tokens, and, with max tokens set, at least 2,000 tokens of
+max tokens left for the reply. The first pass's cap counts every token, so with a model
+that does not think (for example oMLX Qwen with thinking on the server default), a reply
+longer than the budget is cut and written again by the follow-up from the part already
+written. Use thinking on with a budget. A `max_tokens` in the extra fields counts as the max
+tokens here too, and the follow-up keeps any other `chat_template_kwargs` from them. For example, with max tokens 65,536, a budget of 40,000
+leaves 25,536 for the reply. Both requests go in one log file: `request` is the first
+pass, `budget.follow_up_request` the second, and `response.raw` holds both streams. The
+stream file marks the second with `--- after thinking budget: reply ---`. The call's
+`usage` adds up the token counts of both passes, and `budget` records the budget, whether
+it stopped the first pass, and that pass's finish reason, usage and sizes. Each climb loop
+records `budget_stopped`, and the budget is a stretch setting like max tokens.
+
 **Logging.** Every call writes `.runtime/llm_logs/<timestamp>-<id>.json`, holding
 the request as sent (URL, headers with the key redacted, full body) and the
 response: HTTP status and headers, the raw bytes as received, the assembled reply,
@@ -509,7 +540,7 @@ label has three parts, experiment.branch.loop:
 
 **Settings are fixed while a climb runs.** This is a deliberate design rule, because
 comparing how each setting affects a climb depends on it. Every stretch of loops
-(`segments[]`) runs on one fixed set of settings: model, thinking, max tokens and the four
+(`segments[]`) runs on one fixed set of settings: model, thinking, max tokens, thinking budget and the four
 process options below. A running climb can be given extra loops only with the settings it
 already has; any change is refused. To change settings, stop the climb and continue it,
 which starts a new stretch. A continue that is refused (for example because another climb
@@ -647,8 +678,8 @@ uv run hill_climb.py --continue 20261107-081847-40242c --loops 20
 ```
 
 Add `--start-version <id>`, `--stagnation-after <n>` (0 turns the creativity invitation
-off), `--no-attempts`, `--no-examples`, `--thinking on|off|default` (`--thinking-off` still works), `--temperature`, `--max-tokens`
-or `--timeout` as needed. The process options are `--repair`, `--edit-mode`,
+off), `--no-attempts`, `--no-examples`, `--thinking on|off|default` (`--thinking-off` still works), `--temperature`, `--max-tokens`,
+`--thinking-budget <tokens>` or `--timeout` as needed. The process options are `--repair`, `--edit-mode`,
 `--compact-history`, `--escalation`, `--escalate-temperature`, `--exploration-map`, `--brief-tie`
 (each with a `--no-` form),
 `--confirm-margin <seconds>`, `--samples <n>`, `--sample-temperatures 0.6,0.9,1.2` (`none` clears
@@ -793,6 +824,6 @@ Model calls: `GET /api/llm-providers`, `/api/generation` (the current call),
 `/api/llm-logs`, `/api/llm-log/<id>`; POST `/api/llm-models` (`provider`, optional
 `base_url`), `/api/generation-start` (`provider`, `model`, `prompt`, `thinking`
 `on`/`off`/`default`, optional `base_url`, `system`, `temperature`, `max_tokens`,
-`timeout_seconds`, `extra`), `/api/generation-stop`. The
+`thinking_budget`, `timeout_seconds`, `extra`), `/api/generation-stop`. The
 older `/api/unscramble`, `/api/candidate-retry` and `/api/candidate-comparison`
 remain available. Same-origin/local-host restrictions apply.
