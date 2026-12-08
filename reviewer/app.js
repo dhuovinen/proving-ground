@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const faceNames = ['U','R','F','D','L','B'];
 const symbols = 'ABCDEF';
-const panels = ['overview','benchmark','race','generations','lab','speedcube'];
+const panels = ['overview','design','benchmark','race','generations','lab','speedcube'];
 let bootstrap, current, target, initial, history=[], moves=[], step=0, busy=false, playing=false, playbackVersion=0;
 let replaySpeed=1, activeTurnAnimation=null, renderedMoves=null, highlightedMove=null, renderedNotation=null;
 let scrambling=false, scrambleCancelRequested=false, labRecord=null;

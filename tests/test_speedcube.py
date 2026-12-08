@@ -315,7 +315,7 @@ class BrowserCodeTests(unittest.TestCase):
 
 
 class SeparationTests(unittest.TestCase):
-    """The speed cube section must never reach the model-facing side of Algorithm 54."""
+    """The speed cube section must never reach the model-facing side of Proving Ground."""
 
     MODEL_FACING = ["hill_climb.py", "review_workflow.py", "server.py", "trusted_engine.py", "evaluate.py",
                     "candidate_bootstrap.py", "judge_client.py", "model_client.py", "MODEL_TASK.md",

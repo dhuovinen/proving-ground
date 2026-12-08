@@ -1,6 +1,6 @@
 'use strict';
 /* Speed cube training: a separate section for solving a real cube by hand.
-   Nothing here talks to the Algorithm 54 move service or the hill-climbing workflow. */
+   Nothing here talks to the Proving Ground move service or the hill-climbing workflow. */
 (function () {
   const $ = id => document.getElementById(id);
   const geometry = window.CubeGeometry, Moves = window.SpeedcubeMoves, Scan = window.SpeedcubeScan;

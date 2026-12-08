@@ -1,4 +1,4 @@
-# Algorithm-54 end-to-end research approach
+# Proving Ground end-to-end research approach
 
 > **Out of date (noted 2026-11-06).** Parts of this document no longer match the
 > application, and it has been left as is while the overall approach evolves. Treat

@@ -217,7 +217,7 @@ class ModelRuns:
         if key:
             headers["Authorization"] = "Bearer " + key
         if provider == "openrouter":
-            headers["X-Title"] = "Algorithm 54 reviewer"
+            headers["X-Title"] = "Proving Ground reviewer"
         return info, url, headers
 
     def open(self, request, timeout):

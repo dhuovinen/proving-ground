@@ -1,11 +1,19 @@
-# Algorithm-54
+# Proving Ground
 
-Algorithm 54 is a general exploration of how well AI models hill climb: solve a problem,
+Proving Ground is a general exploration of how well AI models hill climb: solve a problem,
 then keep improving the solution across successive loops. Many problem areas could be
 tackled this way, and each one needs an objective score. The current problem is a Rubik's
 cube described only in abstract terms. Details are held back so that a model can't reach
 for a domain-specific method, which exercises general problem solving and tests its
 flexibility and creativity. See *Hill climbing* below.
+
+The name refers to the Aberdeen Proving Ground in Maryland, where ENIAC was moved after it
+was built at the University of Pennsylvania. AI models are a new technology in the same way,
+and this lab puts them through their paces under fixed, fair conditions so their results can
+be compared. The project was first called Algorithm 54 (after the 54 symbols in a state), so
+the folder, file names, saved formats and browser storage keys still use `algorithm54`. The frozen engine
+(`trusted_engine.py`) and the move service keep the old name in their comments, so the
+engine's hash, and with it every climb's recorded conditions, stays the same.
 
 ## The private transformation service
 
@@ -412,7 +420,7 @@ that is part of the black-box study.
 
 The reviewer's **Speed cube training** tab (http://127.0.0.1:3071/#speedcube) is a
 separate tool for learning to solve a real Rubik's cube by hand. It shares only the
-reviewer's page shell and 3D cube styling with Algorithm 54. Its code lives in
+reviewer's page shell and 3D cube styling with Proving Ground. Its code lives in
 `speedcube/` (Python) and `reviewer/speedcube*.js|css`. Nothing in the prompt builder
 (`hill_climb.py`, `review_workflow.py`), the candidate environment, `server.py` or
 `transformations.py` imports or mentions it, and `tests/test_speedcube.py` enforces that.

@@ -1,6 +1,6 @@
 """Facelet model of a real 3x3 cube in standard (Singmaster) notation.
 
-Speed cube training only. Nothing in the Algorithm 54 prompt builder, candidate
+Speed cube training only. Nothing in the Proving Ground prompt builder, candidate
 environment or move service may import this package.
 
 Facelets follow the common URFDLB order (the order the ``kociemba`` package uses):

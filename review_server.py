@@ -201,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Provide a JSON object")
-            if self.path.startswith("/api/speedcube/"):  # Speed cube training: separate from Algorithm 54.
+            if self.path.startswith("/api/speedcube/"):  # Speed cube training: separate from Proving Ground.
                 self.reply(*speedcube_api.handle(self.path, payload))
                 return
             if self.path in BUSY_DURING_CLIMB:  # A run's timings and model must not be shared.
