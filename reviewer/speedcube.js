@@ -284,7 +284,7 @@
     $('sc-summary').replaceChildren(
       el('div', {}, el('small', {text:'CFOP (human method)'}), el('strong', {text:`${cfop.turns} moves`}), el('span', {text:`${stepCount} steps you can learn and recognise · ${method}`})),
       el('div', {}, el('small', {text:'Short computer solution'}), el('strong', {text:`${short.turns} moves`}), el('span', {text:'Kociemba two-phase search'})),
-      cfop.last_layer_only ? el('p', {class:'sc-ll-note', text:'Only the last layer is left: the white cross, the four F2L pairs and the middle layer are already solved, so this is pure last-layer practice. Switch "Last layer" between full and 2-look to compare.'}) : null,
+      ...(cfop.last_layer_only ? [el('p', {class:'sc-ll-note', text:'Only the last layer is left: the white cross, the four F2L pairs and the middle layer are already solved, so this is pure last-layer practice. Switch "Last layer" between full and 2-look to compare.'})] : []),
       el('p', {class:'sc-muted', text:'A computer search finds far shorter solutions, but nobody can plan one in 15 seconds of inspection. CFOP uses more moves in short, recognisable chunks that fingers learn to run fast: top speedcubers average about 50–60 CFOP moves.'}));
     const list = el('ol', {class:'sc-step-list'});
     let offset = 0;

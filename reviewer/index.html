@@ -32,13 +32,13 @@
   </section>
 
   <section id="design" class="ds" hidden>
-    <div class="ds-intro"><p class="eyebrow">Design &amp; findings · updated 7 Dec 2026</p><h1>How the lab is built, what each model did with it, and what we learned.</h1><p class="subtitle">Every number on this page comes from the app's own records: the climb runs, the version registry, the benchmark store and the model call logs. Nothing was re-run to make it.</p></div>
+    <div class="ds-intro"><p class="eyebrow">Design &amp; findings · updated 15 Dec 2026</p><h1>How the lab is built, what each model did with it, and what we learned.</h1><p class="subtitle">Every number on this page comes from the app's own records: the climb runs, the version registry, the benchmark store and the model call logs. Nothing was re-run to make it.</p></div>
     <nav class="ds-toc" aria-label="On this page"><a href="#ds-design">Application design</a><a href="#ds-loop">The climb loop</a><a href="#ds-timeline">How the process evolved</a><a href="#ds-models">Models tried</a><a href="#ds-approaches">Approaches the models found</a><a href="#ds-observations">Observations</a><a href="#ds-caching">Caching</a><a href="#ds-next">Open questions</a></nav>
 
     <div class="tiles ds-tiles">
-      <div class="card"><small>Best AI-written solver</small><strong>10/10 · 480 moves</strong><p class="note">v476, E2.4 loop 2 (Qwen4-35B-A3B), at 30 s. Fewer moves than Opus 5.5's M3 (573).</p></div>
-      <div class="card"><small>Climb loops run</small><strong>275</strong><p class="note">7 climbs, 529 samples and 665 logged model calls with 4 local models since 7 Nov.</p></div>
-      <div class="card"><small>Running now</small><strong>E2.4 · loops 21–40</strong><p class="note">Qwen4 from v476 with the new 40,000-token thinking budget.</p></div>
+      <div class="card"><small>Best AI-written solver</small><strong>10/10 · 401 moves</strong><p class="note">v560, E2.4 loop 40 (Qwen4-35B-A3B), at 30 s. Opus 5.5's M3 uses 573. On the practice problems v560 solves 7 of 10 and M3 all 10.</p></div>
+      <div class="card"><small>Climb loops run</small><strong>295</strong><p class="note">7 climbs, 589 samples and 740 logged model calls with 4 local models since 7 Nov.</p></div>
+      <div class="card"><small>Last finished climb</small><strong>E2.4 · 40 loops</strong><p class="note">Qwen4, finished 8 Dec. Loops 21–40 used a 40,000-token thinking budget.</p></div>
     </div>
 
     <article id="ds-design" class="card ds-card">
@@ -129,6 +129,7 @@
         <li><time>5–6 Dec</time><b>E2.3: gemma4 branch</b><span>From v394: small speed-ups, still 8/10.</span></li>
         <li><time>7 Dec</time><b>E2.4: Qwen4 branch</b><span>From v394: 10/10 at 480 moves on loop 2. Then half the samples think until the token cap.</span></li>
         <li><time>7 Dec</time><b>Thinking budget</b><span>Thinking is cut at a set token count and the model is asked for its reply. E2.4 continues with it.</span></li>
+        <li><time>8 Dec</time><b>E2.4 finishes</b><span>Loops 21–40 with the budget: every sample returned a reply with code, and the best went from 480 to 401 moves in four steps (436, 429, 423, 401).</span></li>
       </ol>
     </article>
 
@@ -142,29 +143,31 @@
 <line x1="48" x2="940" y1="66.8" y2="66.8" class="ds-grid"/><text x="38" y="70.8" class="ds-ax" text-anchor="end">8</text>
 <line x1="48" x2="940" y1="20.0" y2="20.0" class="ds-grid"/><text x="38" y="24.0" class="ds-ax" text-anchor="end">10</text>
 <text x="48.0" y="272" class="ds-ax" text-anchor="middle">0</text>
-<text x="159.5" y="272" class="ds-ax" text-anchor="middle">20</text>
-<text x="271.0" y="272" class="ds-ax" text-anchor="middle">40</text>
-<text x="382.5" y="272" class="ds-ax" text-anchor="middle">60</text>
-<text x="494.0" y="272" class="ds-ax" text-anchor="middle">80</text>
-<text x="605.5" y="272" class="ds-ax" text-anchor="middle">100</text>
-<text x="717.0" y="272" class="ds-ax" text-anchor="middle">120</text>
-<text x="828.5" y="272" class="ds-ax" text-anchor="middle">140</text>
-<text x="940.0" y="272" class="ds-ax" text-anchor="middle">160</text>
+<text x="147.1" y="272" class="ds-ax" text-anchor="middle">20</text>
+<text x="246.2" y="272" class="ds-ax" text-anchor="middle">40</text>
+<text x="345.3" y="272" class="ds-ax" text-anchor="middle">60</text>
+<text x="444.4" y="272" class="ds-ax" text-anchor="middle">80</text>
+<text x="543.6" y="272" class="ds-ax" text-anchor="middle">100</text>
+<text x="642.7" y="272" class="ds-ax" text-anchor="middle">120</text>
+<text x="741.8" y="272" class="ds-ax" text-anchor="middle">140</text>
+<text x="840.9" y="272" class="ds-ax" text-anchor="middle">160</text>
+<text x="940.0" y="272" class="ds-ax" text-anchor="middle">180</text>
 <text x="494.0" y="294" class="ds-ax" text-anchor="middle">Loop along the E2.2 line (branches counted on from loop 135)</text>
-<rect x="48.0" y="20" width="111.5" height="234" class="ds-band alt"/><text x="103.8" y="34" class="ds-band-label" text-anchor="middle">35B-A3B</text>
-<rect x="159.5" y="20" width="223.0" height="234" class="ds-band"/><text x="271.0" y="34" class="ds-band-label" text-anchor="middle">27B</text>
-<rect x="382.5" y="20" width="234.1" height="234" class="ds-band alt"/><text x="499.6" y="34" class="ds-band-label" text-anchor="middle">35B-A3B + stall breakers</text>
-<rect x="616.6" y="20" width="250.9" height="234" class="ds-band"/><text x="742.1" y="34" class="ds-band-label" text-anchor="middle">27B + stall breakers</text>
-<path d="M48.0,183.8H53.6V183.8H59.1V183.8H64.7V183.8H70.3V183.8H75.9V183.8H81.4V183.8H87.0V183.8H92.6V183.8H98.2V183.8H103.8V183.8H109.3V183.8H114.9V183.8H120.5V183.8H126.0V183.8H131.6V183.8H137.2V183.8H142.8V183.8H148.4V183.8H153.9V183.8H159.5V183.8H165.1V160.4H170.7V160.4H176.2V160.4H181.8V160.4H187.4V160.4H193.0V137.0H198.5V137.0H204.1V137.0H209.7V137.0H215.2V137.0H220.8V137.0H226.4V137.0H232.0V137.0H237.5V137.0H243.1V137.0H248.7V137.0H254.3V137.0H259.9V137.0H265.4V137.0H271.0V137.0H276.6V137.0H282.1V137.0H287.7V137.0H293.3V137.0H298.9V137.0H304.4V137.0H310.0V137.0H315.6V137.0H321.2V137.0H326.8V137.0H332.3V137.0H337.9V137.0H343.5V137.0H349.1V137.0H354.6V137.0H360.2V137.0H365.8V137.0H371.3V137.0H376.9V137.0H382.5V137.0H388.1V137.0H393.7V137.0H399.2V137.0H404.8V137.0H410.4V137.0H415.9V137.0H421.5V137.0H427.1V137.0H432.7V137.0H438.2V137.0H443.8V137.0H449.4V137.0H455.0V137.0H460.6V137.0H466.1V137.0H471.7V137.0H477.3V137.0H482.8V137.0H488.4V137.0H494.0V137.0H499.6V137.0H505.1V137.0H510.7V137.0H516.3V137.0H521.9V137.0H527.5V137.0H533.0V137.0H538.6V137.0H544.2V137.0H549.8V137.0H555.3V137.0H560.9V137.0H566.5V137.0H572.1V137.0H577.6V137.0H583.2V137.0H588.8V137.0H594.4V137.0H599.9V137.0H605.5V137.0H611.1V137.0H616.6V137.0H622.2V137.0H627.8V137.0H633.4V137.0H638.9V137.0H644.5V137.0H650.1V137.0H655.7V137.0H661.2V137.0H666.8V137.0H672.4V137.0H678.0V137.0H683.6V113.6H689.1V113.6H694.7V113.6H700.3V113.6H705.9V113.6H711.4V113.6H717.0V113.6H722.6V113.6H728.1V90.2H733.7V90.2H739.3V90.2H744.9V90.2H750.4V90.2H756.0V66.8H761.6V66.8H767.2V66.8H772.8V66.8H778.3V66.8H783.9V66.8H789.5V66.8H795.1V66.8H800.6V66.8H806.2V66.8H811.8V66.8H817.4V66.8H822.9V66.8H828.5V66.8H834.1V66.8H839.6V66.8H845.2V66.8H850.8V66.8H856.4V66.8H861.9V66.8H867.5V66.8" class="ds-line e22"/>
-<path d="M800.6,66.8H806.2V66.8H811.8V66.8H817.4V66.8H822.9V66.8H828.5V66.8H834.1V66.8H839.6V66.8H845.2V66.8H850.8V66.8H856.4V66.8H861.9V66.8H867.5V66.8H873.1V66.8H878.7V66.8H884.2V66.8H889.8V66.8H895.4V66.8H901.0V66.8H906.6V66.8H912.1V66.8" class="ds-line e23" transform="translate(0,4)"/>
-<path d="M800.6,66.8H806.2V66.8H811.8V20.0H817.4V20.0H822.9V20.0H828.5V20.0H834.1V20.0H839.6V20.0H845.2V20.0H850.8V20.0H856.4V20.0H861.9V20.0H867.5V20.0H873.1V20.0H878.7V20.0H884.2V20.0H889.8V20.0H895.4V20.0H901.0V20.0H906.6V20.0H912.1V20.0" class="ds-line e24"/>
-<circle cx="165.1" cy="160.4" r="3.5" class="ds-dot"/><text x="165.1" y="152.4" class="ds-pt" text-anchor="middle">4/10</text>
-<circle cx="193.0" cy="137.0" r="3.5" class="ds-dot"/><text x="193.0" y="129.0" class="ds-pt" text-anchor="middle">5/10</text>
-<circle cx="683.6" cy="113.6" r="3.5" class="ds-dot"/><text x="677.6" y="107.6" class="ds-pt" text-anchor="end">6/10</text>
-<circle cx="728.1" cy="90.2" r="3.5" class="ds-dot"/><text x="722.1" y="84.2" class="ds-pt" text-anchor="end">7/10</text>
-<circle cx="756.0" cy="66.8" r="3.5" class="ds-dot"/><text x="750.0" y="60.8" class="ds-pt" text-anchor="end">8/10 · 20,386</text>
-<circle cx="800.6" cy="66.8" r="3.5" class="ds-dot"/><text x="800.6" y="88.8" class="ds-pt" text-anchor="middle">v394 · 20,245</text>
-<circle cx="811.8" cy="20.0" r="3.5" class="ds-dot"/><text x="817.8" y="12.0" class="ds-pt" text-anchor="start">v476 · 10/10 · 480 moves</text>
+<rect x="48.0" y="20" width="99.1" height="234" class="ds-band alt"/><text x="97.6" y="34" class="ds-band-label" text-anchor="middle">35B-A3B</text>
+<rect x="147.1" y="20" width="198.2" height="234" class="ds-band"/><text x="246.2" y="34" class="ds-band-label" text-anchor="middle">27B</text>
+<rect x="345.3" y="20" width="208.1" height="234" class="ds-band alt"/><text x="449.4" y="34" class="ds-band-label" text-anchor="middle">35B-A3B + stall breakers</text>
+<rect x="553.4" y="20" width="223.0" height="234" class="ds-band"/><text x="665.0" y="34" class="ds-band-label" text-anchor="middle">27B + stall breakers</text>
+<path d="M48.0,183.8H53.0V183.8H57.9V183.8H62.8V183.8H67.8V183.8H72.8V183.8H77.7V183.8H82.7V183.8H87.6V183.8H92.6V183.8H97.6V183.8H102.5V183.8H107.5V183.8H112.4V183.8H117.3V183.8H122.3V183.8H127.3V183.8H132.3V183.8H137.2V183.8H142.1V183.8H147.1V183.8H152.1V160.4H157.1V160.4H162.0V160.4H166.9V160.4H171.9V160.4H176.9V137.0H181.8V137.0H186.8V137.0H191.7V137.0H196.6V137.0H201.6V137.0H206.6V137.0H211.6V137.0H216.4V137.0H221.4V137.0H226.4V137.0H231.4V137.0H236.4V137.0H241.2V137.0H246.2V137.0H251.2V137.0H256.1V137.0H261.1V137.0H266.0V137.0H271.0V137.0H275.9V137.0H280.9V137.0H285.9V137.0H290.8V137.0H295.8V137.0H300.7V137.0H305.7V137.0H310.7V137.0H315.6V137.0H320.5V137.0H325.5V137.0H330.5V137.0H335.4V137.0H340.4V137.0H345.3V137.0H350.3V137.0H355.3V137.0H360.2V137.0H365.2V137.0H370.1V137.0H375.0V137.0H380.0V137.0H385.0V137.0H390.0V137.0H394.8V137.0H399.8V137.0H404.8V137.0H409.8V137.0H414.8V137.0H419.6V137.0H424.6V137.0H429.6V137.0H434.5V137.0H439.5V137.0H444.4V137.0H449.4V137.0H454.3V137.0H459.3V137.0H464.3V137.0H469.2V137.0H474.2V137.0H479.1V137.0H484.1V137.0H489.1V137.0H494.0V137.0H498.9V137.0H503.9V137.0H508.9V137.0H513.9V137.0H518.8V137.0H523.7V137.0H528.7V137.0H533.7V137.0H538.6V137.0H543.6V137.0H548.5V137.0H553.4V137.0H558.4V137.0H563.4V137.0H568.4V137.0H573.2V137.0H578.2V137.0H583.2V137.0H588.2V137.0H593.1V137.0H598.0V137.0H603.0V137.0H608.0V137.0H613.0V113.6H617.9V113.6H622.8V113.6H627.8V113.6H632.8V113.6H637.7V113.6H642.7V113.6H647.6V113.6H652.5V90.2H657.5V90.2H662.5V90.2H667.5V90.2H672.4V90.2H677.3V66.8H682.3V66.8H687.3V66.8H692.3V66.8H697.2V66.8H702.1V66.8H707.1V66.8H712.1V66.8H717.0V66.8H722.0V66.8H726.9V66.8H731.9V66.8H736.8V66.8H741.8V66.8H746.8V66.8H751.6V66.8H756.6V66.8H761.6V66.8H766.6V66.8H771.5V66.8H776.4V66.8" class="ds-line e22"/>
+<path d="M717.0,66.8H722.0V66.8H726.9V66.8H731.9V66.8H736.8V66.8H741.8V66.8H746.8V66.8H751.6V66.8H756.6V66.8H761.6V66.8H766.6V66.8H771.5V66.8H776.4V66.8H781.4V66.8H786.4V66.8H791.3V66.8H796.3V66.8H801.2V66.8H806.2V66.8H811.2V66.8H816.1V66.8" class="ds-line e23" transform="translate(0,4)"/>
+<path d="M717.0,66.8H726.9V20.0H915.2" class="ds-line e24"/>
+<circle cx="152.1" cy="160.4" r="3.5" class="ds-dot"/><text x="152.1" y="152.4" class="ds-pt" text-anchor="middle">4/10</text>
+<circle cx="176.9" cy="137.0" r="3.5" class="ds-dot"/><text x="176.9" y="129.0" class="ds-pt" text-anchor="middle">5/10</text>
+<circle cx="613.0" cy="113.6" r="3.5" class="ds-dot"/><text x="607.6" y="107.6" class="ds-pt" text-anchor="end">6/10</text>
+<circle cx="652.5" cy="90.2" r="3.5" class="ds-dot"/><text x="647.2" y="84.2" class="ds-pt" text-anchor="end">7/10</text>
+<circle cx="677.3" cy="66.8" r="3.5" class="ds-dot"/><text x="672.0" y="60.8" class="ds-pt" text-anchor="end">8/10 · 20,386</text>
+<circle cx="717.0" cy="66.8" r="3.5" class="ds-dot"/><text x="717.0" y="88.8" class="ds-pt" text-anchor="middle">v394 · 20,245</text>
+<circle cx="726.9" cy="20.0" r="3.5" class="ds-dot"/><text x="732.3" y="12.0" class="ds-pt" text-anchor="middle">v476 · 480 moves</text>
+<circle cx="915.2" cy="20.0" r="3.5" class="ds-dot"/><text x="915.2" y="12.0" class="ds-pt" text-anchor="end">v560 · 401 moves</text>
 </svg>
 
       <div class="ds-legend"><span><i class="e22"></i>E2.2 (35B-A3B and 27B)</span><span><i class="e23"></i>E2.3 gemma4 from loop 135</span><span><i class="e24"></i>E2.4 Qwen4 from loop 135</span><span><i class="band"></i>Shaded: which model ran that stretch</span></div>
@@ -179,7 +182,7 @@
           <tr><td>Qwen-AgentWorld-35B-A3B</td><td>on</td><td>M5, E2.1, E2.2 loops 1–20 and 61–102</td><td class="num">82</td><td>3/10 · 70,015</td><td class="num">6 min</td><td class="num">16,300</td><td>none in 126</td><td>Fastest thinking model. Reliable code, but no gains at all in E2.2: 62 loops, 0 improvements.</td></tr>
           <tr><td>Qwen3.8-27B (MTPLX speed)</td><td>on</td><td>E2.2 loops 21–60 and 103–147</td><td class="num">85</td><td>8/10 · 20,245</td><td class="num">23–25 min</td><td class="num">17,000</td><td>3 of 321 in all of E2.2</td><td>All 14 E2.2 gains. With the stall breakers it went 5/10 → 8/10 in 33 loops.</td></tr>
           <tr><td>gemma-4-26B-A4B (QAT 4-bit)</td><td>on</td><td>E2.3, from v394</td><td class="num">20</td><td>8/10 · 20,252</td><td class="num">10 min</td><td class="num">16,900</td><td>18 of 60</td><td>Only micro speed-ups (faster distance count). Brittle code: 11 crashed, 6 had none; 54 repair prompts.</td></tr>
-          <tr><td>Qwen4-35B-A3B (oQ4e-mtp)</td><td>on</td><td>E2.4, from v394</td><td class="num">20</td><td><b>10/10 · 480</b></td><td class="num">16 min</td><td class="num">65,536 (cap)</td><td>31 of 60, all no code</td><td>The breakthrough came from a pure speed rewrite. Over half its samples thought until the 65,536-token cap and never answered.</td></tr>
+          <tr><td>Qwen4-35B-A3B (oQ4e-mtp)</td><td>on</td><td>E2.4, from v394</td><td class="num">40</td><td><b>10/10 · 401</b></td><td class="num">16 min, then 12 with the budget</td><td class="num">65,536 (cap), then 45,300</td><td>31 of 60 with no code, then 2 of 60 crashed</td><td>The breakthrough came from a pure speed rewrite. Over half its first 60 samples thought until the 65,536-token cap and never answered. The thinking budget ended that.</td></tr>
         </tbody>
       </table></div>
       <p class="note">For reference, outside the climbs: M1 (workspace agent) 10/10 at 16,887 moves and M3 (Opus 5.5) 10/10 at 573 moves. Both were written with group structure, not search. gemma4's 20,252 is better than its own re-run of v394 (20,287) but not than v394's recorded 20,245: runs near the time limit vary by a few moves.</p>
@@ -195,6 +198,7 @@
         <div><b>6–7/10</b><p>Greedy best-first search, then byte strings with itemgetter for about 5× faster moves, then adaptive greedy/random beam diversity.</p></div>
         <div><b>8/10</b><p>Beam schedules: a wider tail, a "reheat" that narrows then widens again, a secondary block-structure score and spread sampling.</p></div>
         <div class="win"><b>10/10 · 480</b><p>Qwen4 kept the same beam search but made it about 2× faster: the distance becomes one big-integer XOR and a byte count, transitions are inlined and duplicate functions dropped. In the same 30 s the beam reaches the depth the last two problems need.</p></div>
+        <div class="win"><b>10/10 · 401</b><p>Still the same search. When the two sides meet it now keeps the shortest join instead of the first, then swaps short runs of moves for shorter equivalents and checks the result. It also retries with several random seeds.</p></div>
       </div>
       <p class="note">No local model has discovered the group-theory route (commutators or factorization) that M1 and M3 use. Their whole climb has been one family, search, made faster and smarter.</p>
     </article>
@@ -205,7 +209,8 @@
         <div><h3>Speed is the lever</h3><p>From 6/10 on, almost every gain made the search cheaper per step, not cleverer. Within a 30 s limit, a faster step means a deeper search, and depth decides which problems finish.</p></div>
         <div><h3>The model mattered more than the process</h3><p>With the same stall breakers, 35B-A3B made 0 gains in 42 loops (61–102), then 27B made 11 in 33 loops (103–135). The breakers help, but only a model that can make the step.</p></div>
         <div><h3>Thinking helps, and costs</h3><p>Thinking off plateaued at 5/10. Thinking on reached 8/10 and then 10/10, but each call took about 3× longer: 23–25 minutes per sample on 27B against 8 with thinking off.</p></div>
-        <div><h3>Overthinking is a real failure</h3><p>Qwen4 used all 65,536 tokens with no reply on 31 of 60 samples, about 16 minutes each. Its winning sample thought for about 26,500 tokens. The thinking budget was built for this.</p></div>
+        <div><h3>Overthinking is a real failure</h3><p>Qwen4 used all 65,536 tokens with no reply on 31 of 60 samples, about 16 minutes each. Its winning sample thought for about 26,500 tokens. With a 40,000-token thinking budget the next 60 samples all gave code. The budget cut 46 of them off, and three of the four new bests came from cut samples.</p></div>
+        <div><h3>A perfect hidden score can flatter</h3><p>Hundreds of versions have been picked by the same 10 hidden problems. v560 solves all 10 of those but only 7 of the 10 practice ones, 17 of 20 in all. v476 solved 19 of 20 with longer answers, and M3 solves all 20.</p></div>
         <div><h3>Fast models can be brittle</h3><p>gemma4 answered quickly but 18 of 60 samples crashed or had no code, and repair prompts were needed on most samples.</p></div>
         <div><h3>Ties are common</h3><p>155 E2.2 samples tied the best exactly: refinements that don't change the output. Brief ties keep them from filling the prompt.</p></div>
         <div><h3>Timing noise near the limit</h3><p>The same v394 scored 20,245 in one run and 20,287 in another. Wins close to the limit are re-run to confirm them.</p></div>
@@ -250,8 +255,8 @@
       </svg>
       <div class="ds-cols">
         <div><h3>What we measured</h3><ul><li>Samples 2 and 3 of a loop send the identical prompt and reuse 4,096 or 8,192 tokens, so reading drops from 11–17 s to 2–5 s.</li><li>Sample 1 reuses only about 50 tokens. The progress note ("the last 11 attempts have not improved…") and the trial counter sit near the top and change every loop.</li><li>Reading the prompt is 1–2% of a call. Writing the reply, about 16 minutes, is the rest.</li></ul></div>
-        <div><h3>The thinking budget and the cache</h3><ul><li>When the budget cuts thinking off, the follow-up call sends the prompt plus the thinking as notes. The prompt's whole blocks come from the cache.</li><li>The notes, up to 40,000 tokens, are read again: an estimated 1–1.5 minutes per cut sample.</li><li>A possible change: continue the model's own turn (the thinking unchanged, then a closing tag), which the server may reuse almost entirely.</li></ul></div>
-        <div><h3>Decision</h3><ul><li>Reordering the prompt saves a few minutes in a 16-hour stretch on a local model, so it waits.</li><li>It is revisited after the E2.4 budget stretch shows how often the budget cuts samples off.</li><li>It would matter more with a paid API that charges less for cached tokens, or with a planner and coder sharing one long history.</li></ul></div>
+        <div><h3>The thinking budget and the cache</h3><ul><li>When the budget cuts thinking off, the follow-up call sends the prompt plus the thinking as notes. The prompt's whole blocks come from the cache.</li><li>The notes, up to 40,000 tokens, are read again: a median of 69 seconds per cut sample in E2.4 (63 to 123).</li><li>A possible change: continue the model's own turn (the thinking unchanged, then a closing tag), which the server may reuse almost entirely.</li></ul></div>
+        <div><h3>Decision</h3><ul><li>Reordering the prompt saves a few minutes in a 16-hour stretch on a local model, so it waits.</li><li>The E2.4 budget stretch has now finished: the budget cut 46 of 60 samples, so the question is ready to revisit.</li><li>It would matter more with a paid API that charges less for cached tokens, or with a planner and coder sharing one long history.</li></ul></div>
       </div>
       <h3 class="ds-sub">The app's own caches</h3>
       <div class="table-wrap"><table class="ds-table">
@@ -269,11 +274,12 @@
     <article id="ds-next" class="card ds-card">
       <div class="card-head"><h2>8 · Open questions</h2></div>
       <ul>
-        <li><b>Does the thinking budget help?</b> E2.4 loops 21–40 are running with a 40,000-token budget. Compare samples with no code, time per loop and the quality of code written after a cut.</li>
+        <li><b>What is the right thinking budget?</b> 40,000 tokens ended the empty replies, but it cut 46 of 60 samples. A larger or smaller budget hasn't been tried.</li>
+        <li><b>Is the benchmark wearing out?</b> The best solver does better on the hidden problems than on the practice ones. Fresh problems would show how much of its score is real.</li>
         <li><b>Planner and coder.</b> Split each loop into a planner that picks a strategy and a coder that writes it, perhaps a different model or temperature. Recorded in <code>docs/ideas/planner-and-coder-split.md</code>.</li>
-        <li><b>Prompt order for caching.</b> Waiting on the budget stretch (section 7).</li>
+        <li><b>Prompt order for caching.</b> The budget stretch it was waiting for is done (section 7).</li>
         <li><b>Can a local model find group structure?</b> No local model has, from scratch or from search code. A climb started from M3 would test whether they can at least keep and improve it.</li>
-        <li><b>Move count now.</b> At 10/10 the score is total moves. v476 uses 480 against M3's 573. The next gains have to shorten answers, not solve more.</li>
+        <li><b>Move count now.</b> At 10/10 the score is total moves. v560 uses 401 against M3's 573. The next gains have to shorten answers, not solve more.</li>
       </ul>
     </article>
   </section>
