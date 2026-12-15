@@ -15,6 +15,8 @@ the folder, file names, saved formats and browser storage keys still use `algori
 (`trusted_engine.py`) and the move service keep the old name in their comments, so the
 engine's hash, and with it every climb's recorded conditions, stays the same.
 
+**[See how it works, with a two-minute video](https://dhuovinen.github.io/proving-ground/explainer/)**
+
 ## Before you use it
 
 - **The "hidden" problems are public.** They are hidden from the model's prompt, not from the
