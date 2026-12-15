@@ -835,3 +835,9 @@ Model calls: `GET /api/llm-providers`, `/api/generation` (the current call),
 `thinking_budget`, `timeout_seconds`, `extra`), `/api/generation-stop`. The
 older `/api/unscramble`, `/api/candidate-retry` and `/api/candidate-comparison`
 remain available. Same-origin/local-host restrictions apply.
+
+## License
+
+Proving Ground is released under the MIT License (see `LICENSE`). Its dependencies keep their
+own licenses. One of them, `kociemba` (used only for the short computer solution in speed cube
+training), is GPLv2.
