@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proving Ground</title>
+<meta name="claude:search" content="An illustrated explainer of Proving Ground, a lab that tests how well AI models can improve their own code over many tries on a puzzle they are not told is a Rubik's cube. Readers play real solutions on a 3D cube, see a progress chart, app screenshots, and a comparison of how speedcubers, search programs and AI-written solvers solve the same scramble.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&family=Roboto+Mono:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101114);--ink:light-dark(#15161a,#f1f1ee);--soft:light-dark(#5a5d66,#a9acb5);--line:light-dark(#dcdde1,#34363d);--blue:light-dark(#0b4fb3,#0a3d8c);--link:light-dark(#0b4fb3,#8db8ff);--orange:#ff6a13;--yellow:#ffd500;--band:light-dark(#ffd500,#2a2506)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(40px,6vw,84px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+h1,h2{font-weight:800;line-height:1.08;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(34px,4.6vw,52px)}h2{font-size:clamp(28px,3.4vw,40px)}h3{font-size:20px;line-height:1.25;margin:0 0 6px}
+p{max-width:66ch;margin:0 0 1em}a{color:var(--link)}code,.mono{font-family:"Roboto Mono",ui-monospace,monospace}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,5vw,72px);align-items:start}
+nav{background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:24px;padding:0 max(5vw,16px);overflow-x:auto}nav a{flex:none;padding:13px 0;text-decoration:none;font-weight:500;font-size:15px;color:var(--ink)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:3}}
+.hero{background:var(--blue);color:#fff}.hero .two{align-items:center}.hero p{font-size:18px}
+canvas{display:block;width:100%;height:auto;touch-action:pan-y}
+.sees{font-size:14px;line-height:1.5;overflow-wrap:anywhere;background:#0006;color:#fff;border-radius:8px;padding:10px 12px;margin:4px 0 12px}.sees b{display:block;font:500 13px Rubik,sans-serif;opacity:.85}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:500 16px Rubik,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid currentColor;background:none;color:inherit;cursor:pointer}button:hover{background:#8883}button:focus-visible,a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+button.go{background:var(--orange);border-color:var(--orange);color:#15161a}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.count{font-variant-numeric:tabular-nums;margin-left:4px}
+ul.plain{list-style:none;margin:0;padding:0}ul.plain li{padding:12px 0;border-top:1px solid var(--line)}
+.yellow{background:var(--band)}.yellow ul.plain li{border-color:light-dark(#15161a44,#ffd50044)}
+ol.loop{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}ol.loop li{background:var(--blue);color:#fff;padding:18px 16px;font-size:15px;line-height:1.45}ol.loop li:last-child{background:var(--orange);color:#15161a}ol.loop h3{font-size:18px}
+figure{margin:32px 0 0}figure img{display:block;width:100%;height:auto;border-radius:8px}figcaption{font-size:14px;color:var(--soft);margin-top:8px;max-width:75ch}
+#chart svg{display:block;width:100%;height:300px}#chart text{fill:var(--ink);font:500 13px Rubik,sans-serif}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:36px 0}.nums b{display:block;font-size:clamp(34px,5vw,56px);font-weight:800;line-height:1.1}.nums span{font-size:15px;color:var(--soft);display:block}
+.bars{margin:22px 0}.bars div.b{display:grid;grid-template-columns:13em 1fr;gap:12px;align-items:center;margin:8px 0;font-size:15px}.bars i{display:flex;align-items:center;height:30px;background:var(--blue);color:#fff;font-style:normal;font-weight:700;padding-left:8px;border-radius:0 4px 4px 0}.bars .h i{background:var(--orange);color:#15161a}
+table{width:100%;border-collapse:collapse;margin-top:20px;font-size:16px}th,td{text-align:left;vertical-align:top;padding:12px 14px 12px 0;border-bottom:1px solid var(--line)}th{font-weight:700}
+.steps{display:grid;grid-template-columns:5fr 24fr 11fr 15fr;gap:4px;margin:24px 0 8px}.steps div{padding:14px 10px;color:#15161a;font-size:14px;line-height:1.4}.steps b{display:block;font-size:18px}
+.note{border:2px solid var(--orange);border-radius:8px;padding:18px 20px;margin-top:28px}.note p:last-child{margin:0}
+footer{font-size:14px;color:var(--soft)}footer p{max-width:90ch}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}ol.loop{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.nums{grid-template-columns:minmax(0,1fr);gap:16px}.bars div.b{grid-template-columns:minmax(0,1fr);gap:2px}.steps{grid-template-columns:minmax(0,1fr)}.stack thead{display:none}.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.stack td,.stack th{display:block;border:0;padding:2px 0}.stack td::before{content:attr(data-l) ": ";font-weight:500;color:var(--soft)}}
+</style></head><body>
+<header class="band hero"><div class="in two"><div>
+<h1>Can an AI keep getting better at a puzzle it doesn’t recognise?</h1>
+<p>Proving Ground is a lab that finds out. It gives an AI model a hard problem, scores the program it writes, and asks it to beat that score. Then it asks again, hundreds of times.</p>
+<p>You see a Rubik’s cube. The AI sees 54 letters and 27 functions with meaningless names. Press play to watch a real answer from a solver that AI models wrote.</p>
+</div><div id="hero"><canvas width="900" height="760" role="img" aria-label="A scrambled cube that turns as functions are applied"></canvas>
+<div class="sees mono"><b>What the AI sees</b><span class="state"></span></div>
+<div class="row"><button class="go" id="hero-play">Play the AI’s answer</button><button data-f="0">F0</button><button data-f="3">F3</button><button data-f="6">F6</button><button id="hero-reset">Reset</button><span class="count"></span></div></div></div></header>
+<nav aria-label="Sections"><a href="#why">Why I built it</a><a href="#design">How it works</a><a href="#results">What happened</a><a href="#human">How people solve it</a><a href="#versus">People and computers</a><a href="#next">What’s next</a></nav>
+
+<section class="band" id="why"><div class="in two"><div>
+<h2>New technology should be tested before it’s trusted</h2>
+<p>ENIAC was one of the first general-purpose electronic computers. In 1947 it was moved to the Aberdeen Proving Ground in Maryland, the US Army’s test site, and it worked there until 1955.</p>
+<p>AI models are today’s new technology, so the name fits. I wanted somewhere to put different models through their paces: the same problem, the same judge and the same rules, so the results can be compared.</p>
+<p>The cube isn’t the point. Many problems can be tackled by <strong>hill climbing</strong>: make an attempt, measure it, change something, and keep the change only if it’s better. I want to know how well AI models can do that on their own.</p>
+</div><div><h3>The questions I’m asking</h3><ul class="plain">
+<li><strong>Can a model improve its own work?</strong> Writing one good answer is different from beating your last one, over and over.</li>
+<li><strong>Can it reason without recognising the problem?</strong> Told “this is a Rubik’s cube”, a model would likely reach for a known cube method. With that detail hidden, it has to work the problem out.</li>
+<li><strong>What happens when it gets stuck?</strong> Will it try something new, and can the process push it to?</li>
+<li><strong>How much does the choice of model matter?</strong> The problems, the judge and the scoring stay the same for all of them.</li></ul></div></div></section>
+
+<section class="band yellow" id="design"><div class="in">
+<h2>The AI gets the rules, but not what they mean</h2>
+<div class="two"><div><h3>What it’s told</h3><ul class="plain"><li>A starting string of 54 letters and the target string to reach.</li><li>27 functions, F0 to F26, that it can call to change the string.</li><li>10 practice problems, with how the current best did on each.</li><li>The best program so far, its score, and what was tried before.</li></ul></div>
+<div><h3>What it’s never told</h3><ul class="plain"><li>That the letters are a cube, or what any function does.</li><li>The 10 hidden problems that decide the score.</li><li>Any known solving method, for or against. Even “don’t use a puzzle method” would be a hint.</li></ul></div></div>
+<h3 style="margin-top:36px">One loop of the climb</h3>
+<ol class="loop"><li><h3>Ask</h3>The model gets the problem, the best program and the history.</li><li><h3>Write</h3>It replies with a new Python program. Recent climbs take three samples per loop.</li><li><h3>Run</h3>The program gets up to 30 seconds per problem. Going over the limit counts as unsolved.</li><li><h3>Judge</h3>A separate judge replays every answer. The program’s own claims don’t count.</li><li><h3>Keep or discard</h3>It replaces the best only if it’s strictly better. Then the loop repeats.</li></ol>
+<p style="margin-top:22px">A better program solves more of the 10 hidden problems. If two solve the same number, the one using fewer total moves wins.</p>
+<figure><img src="img/generations.jpg" alt="The app's hill climb screen: a timeline of four linked climbs and charts of problems solved and total moves" loading="lazy"><figcaption>The app’s climb screen. Each row is a climb and each tick is one loop. Branches show where a different model took over from the same program.</figcaption></figure>
+</div></section>
+
+<section class="band" id="results"><div class="in">
+<h2>From 1 in 10 to 10 in 10, with long stretches of nothing</h2>
+<p>This line of climbs began with a program that solved 1 of the 10 hidden problems. Three AI models, all running on my own computer, took turns improving it over 186 loops. A fourth, gemma4, branched off at 8 out of 10 and got no further.</p>
+<div id="chart"></div><p style="font-size:14px;color:var(--soft)">Hidden problems solved by the best program after each loop. The first 11 loops had 5 seconds per problem, the rest 30.</p>
+<div class="two" style="margin-top:36px"><div><h3>The model mattered more than the method</h3><p>After a long stall I added ways to get unstuck: several samples per loop, bolder prompts and trial runs for new ideas. With them, Qwen 35B made no gains in 42 loops. Qwen 27B then went from 5 to 8 in 33.</p>
+<h3>Speed won, not insight</h3><p>The jump to 10 came from Qwen4 making the same search about twice as fast. More speed meant a deeper search in 30 seconds. No local model has found the cube’s underlying structure.</p></div>
+<div><h3>Thinking too long was a real failure</h3><p>In Qwen4’s first 20 loops, 31 of 60 samples used up their whole allowance thinking and never gave an answer. I added a thinking budget that stops it and asks for the reply. In the next 20 loops, none of the 60 came back empty.</p>
+<h3>It still isn’t perfect</h3><p>The best program solves all 10 hidden problems, but only 7 of the 10 practice ones.</p></div></div>
+<div class="note"><h3>How far to trust the 10 out of 10</h3><p>Hundreds of programs were scored on the same 10 hidden problems and the best one was kept, so some of that score is selection and luck. Across all 20 problems the current best solves 17, and an earlier version with longer answers solves 19. A program written by Claude Opus 5.5 solves all 20, but it was made outside the climb, so the conditions weren’t the same.</p></div>
+<figure><img src="img/benchmark.jpg" alt="The app's benchmark screen comparing two versions at 423 and 401 total moves" loading="lazy"><figcaption>Two versions compared problem by problem. Both solve 10 of 10; the newer one uses 401 moves instead of 423.</figcaption></figure>
+</div></section>
+
+<section class="band yellow" id="human"><div class="in">
+<h2>A person solves it in chunks they’ve practised</h2>
+<p>A cube has about 43 quintillion arrangements. Nobody searches through them. Most speedcubers use a method called <strong>CFOP</strong>, which turns one impossible problem into a few familiar ones. The app’s speed cube trainer teaches it, and stays separate from the AI experiment.</p>
+<div class="steps" aria-label="The 57 moves of a CFOP solution"><div style="background:#fff"><b>Cross</b>5 moves</div><div style="background:#5fa8ff"><b>First two layers</b>26 moves, as four corner-and-edge pairs</div><div style="background:#ff8a3d"><b>OLL</b>11 moves, makes the top one colour</div><div style="background:#4fc37f"><b>PLL</b>15 moves, puts the top pieces in place</div></div>
+<p>That’s the trainer’s solution to the cube at the top of this page: 57 moves. The last two steps are memorised: 57 patterns for OLL and 21 for PLL. A speedcuber recognises the pattern and their fingers do the rest.</p>
+<div class="two"><figure><img src="img/speedcube.jpg" alt="Speed cube trainer with an unfolded cube to colour in and a 3D cube to practise on" loading="lazy"><figcaption>Enter your own cube, or scan it with a camera or photos, then play the solution move by move.</figcaption></figure>
+<figure><img src="img/speedcube-steps.jpg" alt="The trainer's solution, listing each step with its moves and an explanation" loading="lazy"><figcaption>Every step says what it does and why.</figcaption></figure></div>
+</div></section>
+
+<section class="band" id="versus"><div class="in">
+<h2>One scramble, four ways out</h2>
+<div class="two"><div id="race"><canvas width="900" height="760" role="img" aria-label="The same scrambled cube, solved by the chosen method"></canvas><div class="row"><button class="go" id="race-play">Play</button><button id="race-reset">Reset</button><span class="count"></span></div></div>
+<div><div class="row" id="pick" role="group" aria-label="Choose a method"></div><p id="about" style="margin-top:16px;min-height:8em"></p>
+<div class="bars" id="bars"></div><p style="font-size:14px;color:var(--soft)">Moves to solve this cube, which was scrambled with 19 turns. Orange is the human method.</p></div></div>
+<p style="margin-top:20px">The person’s method and the AI’s program both take 57 moves here, and that’s a coincidence. The person’s moves come in chunks with a purpose. The AI’s program tries huge numbers of sequences and keeps whatever gets closer to the target.</p>
+<table class="stack"><thead><tr><th></th><th>A speedcuber</th><th>A search program</th><th>The AI-written solver</th></tr></thead><tbody id="cmp"></tbody></table>
+<div class="nums"><div><b>2.51 s</b><span>Fastest official solve by a person, Xuanyi Geng, October 2026</span></div><div><b>0.103 s</b><span>Fastest robot, built by Purdue University students, 2025</span></div><div><b>20</b><span>Face turns that are always enough for any cube, proved in 2010</span></div></div>
+<p>So the shortest solution and the fastest one are different goals. A computer can find about 20 moves almost instantly. A person can’t see that answer, so they make more moves that they never have to stop and think about.</p>
+<p>Across the 10 hidden problems, the AI’s solver used 401 moves and the human method would use 461. But that lead comes from the easy ones. On the four hardest scrambles, the human method is shorter: 208 moves against 270. Decades of shared human know-how still beat a search that doesn’t know what it’s looking at.</p>
+</div></section>
+
+<section class="band hero" id="next"><div class="in two"><div><h2>What I want to find out next</h2><p>The models got good at searching faster. The bigger step would be noticing the structure: that the letters move together as pieces, and that some sequences change only a few of them. That’s what people spotted decades ago, and what the strongest solver here uses.</p></div>
+<div><ul><li>Can a local model find that structure by itself?</li><li>If it starts from a program that already uses it, can it keep the idea and improve it?</li><li>Would it help to have one model plan and another write the code?</li><li>Does what we learn carry over to problems that aren’t puzzles?</li></ul></div></div></section>
+<footer class="band"><div class="in"><p><strong>About the numbers.</strong> Experiment results come from the app’s own records up to 8 December 2026. Each solution played here was replayed and checked. The lab counts a middle-layer turn as one move, where the usual cube count is two. The human-method figures are what the trainer produces, not a timed person, and whole-cube rotations aren’t counted.</p>
+<p><strong>Sources.</strong> <a href="https://en.wikipedia.org/wiki/List_of_world_records_in_speedcubing">Speedcubing world records</a>, <a href="https://engineering.purdue.edu/ECE/News/2025/purdue-ece-students-shatter-guinness-world-record-for-fastest-puzzle-cube-solving-robot">Purdue’s robot</a>, <a href="https://cube20.org/">God’s Number is 20</a>, <a href="https://en.wikipedia.org/wiki/ENIAC">ENIAC</a>. Rubik’s is a trademark of its owner; this project isn’t connected with it.</p></div></footer>
+<script>{
+const $=s=>document.querySelector(s),FACES='URFDLB',HEX={A:'#f7f7f2',B:'#d42a2f',C:'#12a150',D:'#ffd500',E:'#ff7a1a',F:'#1f62e0'};
+const START='DAFAADCCBCBEABFFFEEBADCECEABDBFDBDDFEBAEECFADACCEFCDFB';
+const N={U:[0,1,0],R:[1,0,0],F:[0,0,1],D:[0,-1,0],L:[-1,0,0],B:[0,0,-1]};
+const FAM={};for(const f of FACES)FAM[f]=[N[f],[1]];Object.assign(FAM,{M:[N.L,[0]],E:[N.D,[0]],S:[N.F,[0]],x:[N.R,[-1,0,1]],y:[N.U,[-1,0,1]],z:[N.F,[-1,0,1]]});
+const IDS=[...'URFDLBMES'].flatMap(f=>[f,f+'2',f+"'"]);
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const spin=(v,k,a)=>{const c=Math.cos(a),s=-Math.sin(a),d=dot(k,v)*(1-c),x=[k[1]*v[2]-k[2]*v[1],k[2]*v[0]-k[0]*v[2],k[0]*v[1]-k[1]*v[0]];return v.map((q,i)=>q*c+x[i]*s+k[i]*d)};
+const pose=i=>{const f=FACES[i/9|0],r=(i%9)/3|0,c=i%3;return[{U:[c-1,1,r-1],R:[1,1-r,1-c],F:[c-1,1-r,1],D:[c-1,-1,1-r],L:[-1,1-r,c-1],B:[1-c,1-r,-1]}[f],N[f]]};
+const P=[...Array(54).keys()].map(pose),key=(p,n)=>[...p,...n].map(v=>Math.round(v)+0).join(),AT={};P.forEach((q,i)=>AT[key(...q)]=i);
+const part=m=>{const[k,l]=FAM[m[0]],t=m[1]==='2'?2:m[1]==="'"?-1:1;return{k,l,a:t*Math.PI/2}};
+const turn=(s,m)=>{const{k,l,a}=part(m),o=[...s];P.forEach(([p,n],i)=>{if(l.includes(dot(k,p)))o[AT[key(spin(p,k,a),spin(n,k,a))]]=s[i]});return o.join('')};
+const cubies=[];for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++)if(x||y||z)cubies.push([x,y,z]);
+const V=[.62,.52,.72].map((v,_,a)=>v/Math.hypot(...a)),RX=[V[2],0,-V[0]].map(v=>v/Math.hypot(V[0],V[2])),UP=[V[1]*RX[2]-V[2]*RX[1],V[2]*RX[0]-V[0]*RX[2],V[0]*RX[1]-V[1]*RX[0]];
+function paint(cv,s,m,t){const g=cv.getContext('2d'),W=cv.width,H=cv.height,z=H/5.3,xy=p=>[W/2+dot(p,RX)*z,H/2-dot(p,UP)*z];g.clearRect(0,0,W,H);
+ const mv=m&&part(m),R=v=>mv?spin(v,mv.k,mv.a*t):v;
+ const draw=c=>{const on=mv&&mv.l.includes(dot(mv.k,c)),r=on?R:v=>v;
+  for(const f of FACES){const n=N[f];if(dot(r(n),V)<=.001)continue;const u=n.map(Math.abs)[1]?[1,0,0]:[0,1,0],w=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
+   const quad=(h,col)=>{g.beginPath();[[1,1],[1,-1],[-1,-1],[-1,1]].forEach(([a,b],i)=>{const q=xy(r(c.map((v,j)=>v+n[j]*.5+u[j]*a*h+w[j]*b*h)));i?g.lineTo(...q):g.moveTo(...q)});g.closePath();g.fillStyle=g.strokeStyle=col;g.lineJoin='round';g.lineWidth=h<.5?10:1.5;g.fill();g.stroke()};
+   quad(.5,'#0b0b0d');if(dot(c,n)===1)quad(.4,HEX[s[AT[key(c,n)]]])}};
+ const deep=(a,b)=>dot(a,V)-dot(b,V);
+ if(!mv){[...cubies].sort(deep).forEach(draw);return}
+ const side=Math.sign(dot(mv.k,V))||1,lay=q=>dot(mv.k,q)*side;
+ for(const L of[-1,0,1])cubies.filter(c=>lay(c)===L).map(c=>[c,mv.l.includes(dot(mv.k,c))?R(c):c]).sort((a,b)=>deep(a[1],b[1])).forEach(q=>draw(q[0]))}
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+function player(root,btn,label,show){const cv=root.querySelector('canvas');let s=START,q=[],i=0,run=0,busy=0,tok=0;
+ const ui=()=>{btn.textContent=run?'Pause':i&&i<q.length?'Resume':label;show(s,i,q)};
+ const step=(m,ms)=>new Promise(done=>{const my=tok,t0=performance.now();busy=1;const f=now=>{if(my!==tok)return done(0);const t=still.matches?1:Math.min(1,(now-t0)/ms);if(t<1){paint(cv,s,m,t*t*(3-2*t));requestAnimationFrame(f)}else{s=turn(s,m);paint(cv,s);busy=0;done(1)}};requestAnimationFrame(f)});
+ const api={load(a){tok++;s=START;q=a;i=run=busy=0;paint(cv,s);ui()},
+  async one(m){if(busy||run)return;if(i){i=0}if(await step(m,320)){ui()}},
+  async toggle(){if(run){run=0;ui();return}if(busy)return;if(!i||i>=q.length){s=START;i=0;paint(cv,s)}run=1;ui();const my=tok;while(run&&i<q.length){const ok=await step(q[i],q.length>40?190:300);if(!ok||my!==tok)return;i++;ui();if(still.matches)await new Promise(r=>setTimeout(r,120))}if(my===tok){run=0;ui()}}};btn.onclick=api.toggle;return api}
+const SOL={ai:"S2 R F2 L2 S2 F2 U L B D' B' U2 F2 U2 B' M2 B' M2 B2 U2 R2 U R2 U2 R2 U2 R2 U M2 U2 R2 M2 U' R2 U R2 U R2 F2 U2 F2 U F2 U F2 U2 R2 U2 R2 U2 R2 U' R2 U R2 U' R2",
+ cfop:"x2 D L B' D F' U' L F' U2 L' F y U' F' U L U' L' F y U R' U2 R2 U R' y F2 U2 F U F' U F2 R U R2 U' R' F R U R U' F' R' U' R U D' R2 U R' U R U' R U' R2 D",
+ opus:"L2 U2 D B D' F2 L2 F2 U2 S2 U2 S2 M U' F' U F M' L E' L2 E L B2 L E L2 E' L B2 F' L' E' L2 E L' F R2 F2 R2 F' R2 F' R2 F' R' B' R F2 R' B R F L' F R F' L F R2 D' R U' R' D R U2 M2 U' F U M2 U' F' L' F L S' L' F' L S",
+ two:"F L2 B2 L' D B L2 F' U L' U D2 F2 D R2 U2 D' R2 L2 F2"};
+for(const k in SOL)SOL[k]=SOL[k].split(' ');
+const turns=a=>a.filter(m=>!'xyz'.includes(m[0])).length;
+const ids=$('#hero .state'),hc=$('#hero .count'),hero=player($('#hero'),$('#hero-play'),'Play the AI’s answer',(s,i,q)=>{ids.textContent=s;hc.textContent=i?`F${IDS.indexOf(q[i-1])} · ${i} of ${q.length}`:''});
+hero.load(SOL.ai);$('#hero-reset').onclick=()=>hero.load(SOL.ai);document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>hero.one(IDS[b.dataset.f]));
+const WAYS=[['cfop','Person’s method','CFOP, as the trainer teaches it. Watch the layers fill in from the bottom up: cross, four pairs, then two memorised sequences for the top.'],['ai','AI’s program','The best climb result, refined by Qwen models. It searches from both ends at once, scoring each state by how many letters match. It has 30 seconds and uses nearly all of it.'],['opus','Claude’s program','Written by Claude Opus 5.5 outside the climb. It worked out which letters move together as pieces, then places them with short sequences that disturb little else.'],['two','Cube search','A well-known two-phase algorithm by Herbert Kociemba, built on deep knowledge of the cube. Its moves look random until the very end.']];
+const rc=$('#race .count'),race=player($('#race'),$('#race-play'),'Play',(s,i,q)=>{rc.textContent=`${turns(q.slice(0,i))} of ${turns(q)} moves`});
+const choose=k=>{race.load(SOL[k]);$('#about').textContent=WAYS.find(w=>w[0]===k)[2];document.querySelectorAll('#pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))};
+$('#pick').innerHTML=WAYS.map(w=>`<button data-k="${w[0]}">${w[1]}</button>`).join('');$('#pick').onclick=e=>{const b=e.target.closest('button');if(b)choose(b.dataset.k)};$('#race-reset').onclick=()=>choose($('#pick [aria-pressed=true]').dataset.k);choose('cfop');
+$('#bars').innerHTML=[...WAYS].sort((a,b)=>turns(SOL[a[0]])-turns(SOL[b[0]])).map(w=>`<div class="b${w[0]==='cfop'?' h':''}"><span>${w[1]}</span><i style="width:${turns(SOL[w[0]])/82*100}%">${turns(SOL[w[0]])}</i></div>`).join('');
+const heads=['A speedcuber','A search program','The AI-written solver'];
+$('#cmp').innerHTML=[['Sees','Pieces and familiar patterns','An exact model of the cube','54 letters that should match a target'],['Plans','The first steps, in up to 15 seconds of inspection','The whole solution before the first move','The whole solution, by trial and scoring'],['Relies on','Memory, recognition and fast hands','Mathematics about the cube, worked out by people','Raw speed inside a time limit'],['Gets better by','Practice','Someone improving the algorithm','Being rewritten, scored and kept only if it wins'],['Goes wrong when','A pattern is misread or a finger slips','The cube was entered wrongly','Time runs out before the search gets close']].map(r=>`<tr><th>${r[0]}</th>${r.slice(1).map((c,i)=>`<td data-l="${heads[i]}">${c}</td>`).join('')}</tr>`).join('');
+const PTS=[[1,2],[11,3],[32,4],[37,5],[125,6],[133,7],[138,8],[148,10],[186,10]],SEG=[[1,31,'Qwen 35B'],[32,71,'Qwen 27B'],[72,113,'Qwen 35B'],[114,146,'Qwen 27B'],[147,186,'Qwen4']];
+const box=$('#chart');box.innerHTML='<svg role="img" aria-label="Best score rises from 2 at loop 1 to 5 at loop 37, stays there until loop 125, then reaches 8 at loop 138 and 10 at loop 148"></svg>';const svg=box.firstChild;
+const plot=()=>{const w=svg.clientWidth,h=300,l=26,b=34,t=30,X=n=>l+(n-1)/185*(w-l-8),Y=v=>h-b-v/10*(h-b-t);let o='';
+ SEG.forEach(([a,z,n],i)=>{const x=X(a),q=X(Math.min(186,z+1))-x;o+=`<rect x="${x}" y="${t}" width="${q}" height="${h-b-t}" fill="${i%2?'transparent':'#8882'}"/><text x="${x+q/2}" y="18" text-anchor="middle" style="${w<560?'font-size:10px':''}">${w<560?n.replace('Qwen ','').replace('Qwen4','Q4'):n}</text>`});
+ for(const v of[0,5,10])o+=`<line x1="${l}" x2="${w-8}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+ let d=`M${X(1)} ${Y(2)}`;PTS.slice(1).forEach(([x,y])=>d+=`H${X(x)}V${Y(y)}`);o+=`<path d="${d}" fill="none" stroke="var(--orange)" stroke-width="5" stroke-linejoin="round"/>`;
+ o+=`<text x="${X(81)}" y="${Y(5)-12}" text-anchor="middle">${w<560?'88 loops stuck':'88 loops stuck at 5'}</text>`;for(const n of[1,50,100,150])o+=`<text x="${X(n)}" y="${h-10}" text-anchor="${n===1?'start':'middle'}">${n===1?'Loop 1':n}</text>`;svg.innerHTML=o};
+const ro=new ResizeObserver(plot);ro.observe(svg);
+window.__check=()=>Object.entries(SOL).map(([k,a])=>{const s=a.reduce(turn,START);return[k,turns(a),[0,1,2,3,4,5].every(f=>new Set(s.slice(f*9,f*9+9)).size===1)]});
+}</script></body></html>
