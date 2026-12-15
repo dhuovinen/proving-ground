@@ -17,6 +17,8 @@ engine's hash, and with it every climb's recorded conditions, stays the same.
 
 **[See how it works, with a two-minute video](https://dhuovinen.github.io/proving-ground/explainer/)**
 
+# WARNING -- THE FOLLOWING IS THE BIGGEST AI SLOP README YOU CAN IMAGINE... 
+
 ## Before you use it
 
 - **The "hidden" problems are public.** They are hidden from the model's prompt, not from the
