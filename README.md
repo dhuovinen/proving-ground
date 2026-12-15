@@ -17,8 +17,6 @@ engine's hash, and with it every climb's recorded conditions, stays the same.
 
 **[See how it works, with a two-minute video](https://dhuovinen.github.io/proving-ground/explainer/)**
 
-# WARNING -- THE FOLLOWING IS THE BIGGEST AI SLOP README YOU CAN IMAGINE... 
-
 ## Before you use it
 
 - **The "hidden" problems are public.** They are hidden from the model's prompt, not from the
@@ -63,6 +61,7 @@ reference used to reproduce the original cases. The active service engine is
 client. Existing cases remain reachable, but results from the 18- and 27-move
 profiles must be recorded as different experiment configurations.
 
+# WARNING -- THE FOLLOWING IS THE BIGGEST AI SLOP README YOU CAN IMAGINE... 
 ## How to run
 
 From this directory:
