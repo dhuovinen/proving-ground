@@ -31,7 +31,7 @@ class WorkflowTests(unittest.TestCase):
                                               candidate_path=ROOT / "candidates/unscrambler.py")
         cls.review_thread = threading.Thread(target=cls.reviewer.serve_forever, daemon=True)
         cls.review_thread.start()
-        cls.hidden = json.loads((ROOT.parent / "hidden_cases.json").read_text())
+        cls.hidden = json.loads((ROOT / "fixtures" / "hidden_cases.json").read_text())
 
     @classmethod
     def tearDownClass(cls):

@@ -104,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/health":
             self.reply(200, {"status": "ok", "audience": "reviewers"})
         elif self.path == "/api/bootstrap":
-            cases_path = ROOT.parent / "hidden_cases.json"
+            cases_path = ROOT / "fixtures" / "hidden_cases.json"
             cases = json.loads(cases_path.read_text()) if cases_path.exists() else []
             run = json.loads(self.server.run_file.read_text()) if self.server.run_file.exists() else None
             self.reply(200, {"target_state": TARGET, "cases": cases, "run": run,

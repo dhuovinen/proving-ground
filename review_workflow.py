@@ -152,7 +152,7 @@ class ReviewWorkflow:
         self.records = json.loads(self.store_path.read_text()) if self.store_path.exists() else []
         self.case_cache = {}
         self.versions = CandidateVersions(self.store_path.parent / "candidate_versions", self.candidate_path)
-        self.cases_path = Path(cases_path or ROOT.parent / "hidden_cases.json")
+        self.cases_path = Path(cases_path or ROOT / "fixtures" / "hidden_cases.json")
         # Practice problems are shown to the model; the rest are hidden and alone score.
         self.split_path = Path(split_path or ROOT / "benchmark_split.json")
         # Benchmark reports are keyed by source hash: identical code shares one result.

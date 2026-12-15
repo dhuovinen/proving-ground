@@ -15,6 +15,17 @@ the folder, file names, saved formats and browser storage keys still use `algori
 (`trusted_engine.py`) and the move service keep the old name in their comments, so the
 engine's hash, and with it every climb's recorded conditions, stays the same.
 
+## Before you use it
+
+- **The "hidden" problems are public.** They are hidden from the model's prompt, not from the
+  world: `fixtures/` holds all 20 with the scrambles that made them. A model trained on this
+  repository could have seen them. For a new study, change the seed in
+  `fixtures/generate_cases.py`, run it, and update `fixtures/case_histories.json` to match.
+- **Generated code runs on your computer without a sandbox.** Each solver gets its own timed
+  process, but it can read your files and use your network. Run models you trust, or use a
+  separate machine or account.
+- **Nothing is sent anywhere except to the model endpoint you choose.** Keys stay in `.env`.
+
 ## The private transformation service
 
 This service executes 27 reversible moves behind an HTTP interface. The solver
@@ -42,9 +53,9 @@ the hidden core. Middle turns move center facelets in the fixed reference frame.
 The public client and `MODEL_TASK.md` expose only F0-F26, without this geometry.
 The active engine reports profile `2.0-27` at /health.
 
-The original root `transformations.py` in the archive remains the 18-move
+`fixtures/transformations.py` remains the 18-move
 reference used to reproduce the original cases. The active service engine is
-`algorithm54-service/trusted_engine.py`; candidates use only the public HTTP
+`trusted_engine.py`; candidates use only the public HTTP
 client. Existing cases remain reachable, but results from the 18- and 27-move
 profiles must be recorded as different experiment configurations.
 
@@ -83,7 +94,7 @@ Visit http://127.0.0.1:3071. The reviewer is a **hill climbing lab** with five
 screens. A header toggle switches every move label between cube notation (U, R2,
 M′ …) and the AI's function IDs (F0–F26); the other notation is shown underneath.
 
-**Scoring.** The 20 fixed problems in `../hidden_cases.json` are split in
+**Scoring.** The 20 fixed problems in `fixtures/hidden_cases.json` are split in
 `benchmark_split.json` into 10 **example** and 10 **hidden** problems, alternating
 by scramble depth so both sets span easy to hard. Every benchmark runs all 20, but a
 solver is ranked on the hidden 10 only: first by problems solved, then by total
@@ -286,8 +297,8 @@ The reviewer geometry test additionally uses Node.js to compare every animated
 facelet endpoint with the original engine's permutations. Node is needed only
 for this development check, not for running the service or viewer.
 
-The archive includes trusted case fixtures beside this service directory so
-the HTTP tests also run after extracting the ZIP.
+The fixed problems, the script that generates them and the original 18-move engine are in
+`fixtures/`, so the tests run from a fresh clone.
 
 ## Transformation request
 
@@ -310,10 +321,9 @@ sanitized JSON error with an HTTP status; there are no source or file routes.
 
 ## Candidate integration and starter files
 
-Use **starter_files_black_box.json**, located beside the service directory, in
-Optional starter files. It maps `transformations.py` to the complete public
+Use **fixtures/starter_files_black_box.json** in Optional starter files. It maps `transformations.py` to the complete public
 HTTP client. Its contents include no engine, permutations, hidden cases, or
-judge credential. Do not use the older `starter_files.json` package.
+judge credential.
 
 Install only `client/transformations.py` in the candidate's Python import path:
 
@@ -474,6 +484,7 @@ random scramble; pass `{"kind": "last_layer"}` for a last-layer-only one. A solv
 - `client/transformations.py`: the only Python file candidates receive.
 - `judge_client.py`: trusted tester helper.
 - `tests/test_service.py`: live HTTP checks for all 27 moves and 20 cases.
+- `fixtures/`: the 20 fixed problems, their scrambles and generator, the 18-move engine and the starter package.
 - `.env.example`: configuration reference. The engine does not load `.env`; the
   reviewer reads only the model settings from it.
 - `model_client.py`: OpenAI v1 model calls, `.env` keys and call logging.

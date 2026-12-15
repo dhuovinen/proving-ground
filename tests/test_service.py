@@ -29,7 +29,7 @@ proxy = load_module("public_proxy", ROOT / "client" / "transformations.py")
 previous = sys.modules.get("transformations")
 sys.modules["transformations"] = engine
 try:
-    generator = load_module("trusted_case_generator", ROOT.parent / "generate_cases.py")
+    generator = load_module("trusted_case_generator", ROOT / "fixtures" / "generate_cases.py")
 finally:
     if previous is None:
         del sys.modules["transformations"]
@@ -47,7 +47,7 @@ class ServiceTests(unittest.TestCase):
         cls.thread.start()
         cls.url = f"http://127.0.0.1:{server.DEFAULT_PORT}"
         proxy.configure(base_url=cls.url, token=cls.api_token, timeout_seconds=2)
-        cls.cases = json.loads((ROOT.parent / "hidden_cases.json").read_text())
+        cls.cases = json.loads((ROOT / "fixtures" / "hidden_cases.json").read_text())
         generated, cls.witnesses = generator.make_cases()
         if cls.cases != generated:
             raise AssertionError("frozen hidden cases changed")
@@ -214,7 +214,7 @@ class ServiceTests(unittest.TestCase):
                 proxy.F0(engine.TARGET_STATE)
 
     def test_exact_packaged_starter_module(self):
-        package = json.loads((ROOT.parent / "starter_files_black_box.json").read_text())
+        package = json.loads((ROOT / "fixtures" / "starter_files_black_box.json").read_text())
         self.assertEqual(set(package), {"transformations.py"})
         self.assertEqual(package["transformations.py"], (ROOT / "client" / "transformations.py").read_text())
         namespace = {"__name__": "packaged_client"}

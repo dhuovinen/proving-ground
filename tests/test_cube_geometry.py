@@ -21,7 +21,7 @@ class CubeGeometryTests(unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
     def test_original_eighteen_moves_remain_identical(self):
-        spec=importlib.util.spec_from_file_location("original_engine",ROOT.parent/"transformations.py")
+        spec=importlib.util.spec_from_file_location("original_engine",ROOT / "fixtures" / "transformations.py")
         original=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(original)
         self.assertEqual(trusted_engine.PERMUTATIONS[:18],original.PERMUTATIONS)

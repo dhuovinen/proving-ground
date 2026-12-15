@@ -1,0 +1,82 @@
+[
+  {
+    "name": "basic_01_depth_01",
+    "input": "{\"start_state\":\"AAAAAADDDEBBEBBEBBCCCCCCCCCAAADDDDDDEEBEEBEEBFFFFFFFFF\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "basic_02_depth_03",
+    "input": "{\"start_state\":\"CAAFAAFDDBBBEBBEEEAFFACCDCCFAACDDCDDBEEBEEBBEFFDFFDCCA\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "easy_01_depth_04",
+    "input": "{\"start_state\":\"AAAAAAEEAEEECBBCBBDDFCCECCEBBDFDDBDDBBFFEDFEDCCCFFAFFA\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "easy_02_depth_05",
+    "input": "{\"start_state\":\"BBEEAAEAABBDBBDFFFACCFCCFEEBAADDDDDDFCCEEABBACFDCFFEEC\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "easy_03_depth_06",
+    "input": "{\"start_state\":\"EBCAACEBFADDBBBBCCCCEFCDADDCFFEDEBDBDEDAEAFFEBFFAFCAEA\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "easy_04_depth_07",
+    "input": "{\"start_state\":\"BDFCAFBBDBEEBBEBBECCFCCFDDCEEDDDAEDFAEAAEACBCAFFAFFDCA\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "moderate_01_depth_08",
+    "input": "{\"start_state\":\"EEBFADAAAFBCDBABFDBBBBCCEEDFDFADAADECBCEECEEADFDCFCFFC\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "moderate_02_depth_09",
+    "input": "{\"start_state\":\"FABDACEFCEEAEBBEAACDACCDCFFBEDADFBCFBBDBEDDEDCCAFFAEBF\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "moderate_03_depth_10",
+    "input": "{\"start_state\":\"EBAFACFBDFAFFBCEFDBDEBCECDCBEACDAAFFCDAAEACEDECDDFEBBB\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "moderate_04_depth_10",
+    "input": "{\"start_state\":\"CAFDAFDABCBEBBEAEDBFADCDCCEDACFDCBCEBFFCEEFEEABDAFDFBA\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "moderate_05_depth_11",
+    "input": "{\"start_state\":\"CDDEACAADFEFABAAFCECEACBCBBEDFBDDBBDDFFDEFAFABCEEFEBCC\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "moderate_06_depth_12",
+    "input": "{\"start_state\":\"EDDEAABABFBBDBDDDAACDCCECEEEAFADFAFFCCFEEBCFACCDBFFEBB\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "difficult_01_depth_13",
+    "input": "{\"start_state\":\"DDCEABEEDCFAABACBDCCBCCCAEBEDAADAFCFFFDFEBAEFEBEFFDBDB\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "difficult_02_depth_14",
+    "input": "{\"start_state\":\"DADAABBCAEAFFBCFDBADFECBACDCAEDDFADCEEFEEFCBEBFCBFCDEB\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "difficult_03_depth_16",
+    "input": "{\"start_state\":\"DABBADDDAECDFBACEEEEFFCBFDDBBBADCAACFCCFEDCEAFFEBFEACB\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "difficult_04_depth_17",
+    "input": "{\"start_state\":\"EDCAADCCDFEEEBFDECAEEDCADCFCABDDFBFAFBBBEBFCBDFAAFCEBA\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "difficult_05_depth_19",
+    "input": "{\"start_state\":\"DAFAADCCBCBEABFFFEEBADCECEABDBFDBDDFEBAEECFADACCEFCDFB\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "difficult_06_depth_20",
+    "input": "{\"start_state\":\"ADDFADDCABCBABEEDAFECFCBAADEFCADBBAEFBECEEDEFCFBDFBCCF\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "advanced_01_depth_21",
+    "input": "{\"start_state\":\"AEECADAEECBCCBFDFBFDDBCEFFBEDCBDBDEAEABCECFADAFFAFDCAB\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  },
+  {
+    "name": "advanced_02_depth_30",
+    "input": "{\"start_state\":\"CDACAEFCCAABFBFFCDEBBACECFEEDAFDEDDFDADCEBBAAFBEBFDBEC\",\"target_state\":\"AAAAAAAAABBBBBBBBBCCCCCCCCCDDDDDDDDDEEEEEEEEEFFFFFFFFF\",\"max_time_seconds\":30}"
+  }
+]

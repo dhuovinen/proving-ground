@@ -204,7 +204,9 @@ $('bench-add').onclick=()=>{const picks=validPicks(),next=[...lab.versions].reve
 
 // Head-to-head: one scramble, several solvers. Never part of the benchmark score.
 function setRaceState(state){raceState=state;renderRace();}
-function raceRecords(){if(!raceState)return [];return (bootstrap?.interactive_runs||[]).filter(r=>JSON.parse(r.input).start_state===raceState.current_state);}
+// Results at different time limits never mix: only runs at the limit chosen in the header count.
+const atRaceLimit=r=>JSON.parse(r.input).max_time_seconds===solveSeconds();
+function raceRecords(){if(!raceState)return [];return (bootstrap?.interactive_runs||[]).filter(r=>atRaceLimit(r)&&JSON.parse(r.input).start_state===raceState.current_state);}
 function latestByVersion(records){const map=new Map();for(const r of records){const v=versionOfRecord(r);if(v)map.set(v.id,r);}return map;}
 let raceFilter='';
 const RACE_MAX=12;  // The server runs at most 12 solvers per head-to-head.
@@ -251,7 +253,7 @@ function renderRaceResults(){
       el('td',{class:'num',text:r.verified?fmt(r.solution_length):'—'}),el('td',{},el('span',{class:'track wide'},r.verified&&el('span',{class:'fill',style:`width:${Math.max(2,Math.round(r.solution_length/longest*100))}%`}))),
       el('td',{class:'num muted',text:`${r.elapsed_seconds.toFixed(2)} s`}),el('td',{},el('button',{type:'button',class:'small',text:'Replay',onclick:()=>showReplay(r,`${vShort(v)} · scramble ${r.scramble_id}`)}))));
   }
-  if(!rows.length)body.append(el('tr',{},el('td',{colspan:6,class:'muted',text:raceState?'No solver has run this scramble yet.':'No scramble selected.'})));
+  if(!rows.length)body.append(el('tr',{},el('td',{colspan:6,class:'muted',text:raceState?`No solver has run this scramble at the ${solveSeconds()} s limit yet.`:'No scramble selected.'})));
   const missing=raceEligible().filter(v=>!byVersion.has(v.id));
   $('race-results-note').textContent=raceState&&rows.length&&missing.length?`Not yet run on this scramble: ${missing.map(vShort).join(', ')}.`:'';
 }
@@ -262,7 +264,7 @@ function renderSavedScrambles(){
   $('race-saved-head').replaceChildren(el('tr',{},el('th',{text:'Scramble'}),el('th',{text:'Created'}),...versions.map(v=>el('th',{class:'num',text:vShort(v)})),el('th')));
   const body=$('race-saved');body.replaceChildren();
   for(const g of [...groups.values()].reverse()){
-    const byVersion=latestByVersion(g.records),missing=versions.filter(v=>!byVersion.has(v.id));
+    const byVersion=latestByVersion(g.records.filter(atRaceLimit)),missing=versions.filter(v=>!byVersion.has(v.id));
     const open=()=>{setRaceState({start_state:g.state,current_state:g.state,moves:[]});window.scrollTo({top:0,behavior:'smooth'});};
     body.append(el('tr',{class:raceState?.current_state===g.state?'selected':''},el('td',{class:'mono',text:g.id}),el('td',{class:'muted',text:new Date(g.created).toLocaleString()}),
       ...versions.map(v=>{const r=byVersion.get(v.id);return el('td',{class:'num'+(r&&!r.verified?' warn':r?'':' muted'),text:r?(r.verified?fmt(r.solution_length):'✕'):'not run'});}),

@@ -86,7 +86,7 @@ class ReviewWorkflowTests(unittest.TestCase):
         self.assertEqual(result["template_sha256"], self.workflow.template_sha256())
 
     def test_all_twenty_case_histories_reach_the_frozen_inputs(self):
-        cases = json.loads((ROOT.parent / "hidden_cases.json").read_text())
+        cases = json.loads((ROOT / "fixtures" / "hidden_cases.json").read_text())
         for case in cases:
             history = self.workflow.case_history(case["name"])
             self.assertEqual(history["current_state"], json.loads(case["input"])["start_state"])

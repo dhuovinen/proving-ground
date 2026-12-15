@@ -322,7 +322,7 @@ class SeparationTests(unittest.TestCase):
                     "CALLABLE_CONTRACT.txt"]
 
     def test_model_facing_code_does_not_mention_speed_cube_code(self):
-        paths = [ROOT / name for name in self.MODEL_FACING] + [ROOT.parent / "transformations.py"]
+        paths = [ROOT / name for name in self.MODEL_FACING] + [ROOT / "fixtures" / "transformations.py"]
         paths += list((ROOT / "client").rglob("*.py"))
         # hill_climb.py lists "kociemba" in its filter that keeps domain terms out of prompts, so
         # look for real references: the package, its routes, browser modules or a kociemba import.

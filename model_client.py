@@ -15,12 +15,20 @@ import socket
 import threading
 import time
 import uuid
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parent
+
+
+class NoRedirects(HTTPRedirectHandler):
+    """Refuse redirects: following one would send the API key to an address .env did not name."""
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        raise ValueError(f"The endpoint redirects to {new_url} (HTTP {code}). Redirects are not followed, so "
+                         "the API key only goes where you send it. If that address is right, set it as the endpoint.")
 
 
 class StreamFile:
@@ -221,7 +229,7 @@ class ModelRuns:
         return info, url, headers
 
     def open(self, request, timeout):
-        opener = self.opener or build_opener(*([ProxyHandler({})] if is_loopback(request.full_url) else []))
+        opener = self.opener or build_opener(NoRedirects, *([ProxyHandler({})] if is_loopback(request.full_url) else []))
         return opener.open(request, timeout=timeout)
 
     def models(self, provider, base_url=None):
@@ -231,7 +239,7 @@ class ModelRuns:
                 data = json.loads(response.read(8_000_000))
         except HTTPError as failure:
             raise ValueError(f"{info['label']} model list failed: HTTP {failure.code} "
-                             + self.error_text(failure.read().decode("utf-8", "replace"))) from None
+                             + self.error_text(self.error_body(failure))) from None
         return {"provider": provider, "models": sorted(m["id"] for m in data.get("data", []) if isinstance(m, dict) and m.get("id"))}
 
     def request_body(self, params, url=""):
@@ -461,7 +469,7 @@ class ModelRuns:
             error = None if outcome == "done" else "Stopped by reviewer"
         except HTTPError as failure:
             status, response_headers = failure.code, dict(failure.headers or {})
-            text = failure.read().decode("utf-8", "replace")
+            text = self.error_body(failure)
             raw.append(text)
             outcome, error = "failed", f"HTTP {failure.code}: {self.error_text(text)}"
         except Exception as failure:  # Logged and reported; the reviewer keeps running.
@@ -502,7 +510,7 @@ class ModelRuns:
                 continue  # Blank separators and keep-alive comments.
             data = text[5:].strip()
             if data == "[DONE]":
-                break
+                return
             chunk = json.loads(data)
             if chunk.get("error"):
                 raise ValueError(self.error_text(json.dumps(chunk)))
@@ -519,6 +527,8 @@ class ModelRuns:
             if choice.get("finish_reason"):
                 fields["finish_reason"] = choice["finish_reason"]
             self.update(run, **fields)
+        if not run["stop"] and run["finish_reason"] is None:  # Neither [DONE] nor a finish reason arrived.
+            raise ValueError("The connection closed before the reply was finished")
 
     def read_message(self, run, data):
         if data.get("error"):
@@ -528,6 +538,14 @@ class ModelRuns:
         self.update(run, content=message.get("content") or "", usage=data.get("usage"),
                     reasoning=message.get("reasoning") or message.get("reasoning_content") or "",
                     finish_reason=choice.get("finish_reason"))
+
+    @staticmethod
+    def error_body(failure):
+        """An error reply's text, or "" when the server stalls or drops the connection while sending it."""
+        try:
+            return failure.read().decode("utf-8", "replace")
+        except (OSError, HTTPException):
+            return ""
 
     @staticmethod
     def error_text(text):

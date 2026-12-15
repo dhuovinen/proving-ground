@@ -170,7 +170,7 @@ def evaluate(candidate_path: Path, cases_path: Path, output: Path, *,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, required=True)
-    parser.add_argument("--cases", type=Path, default=ROOT.parent / "hidden_cases.json")
+    parser.add_argument("--cases", type=Path, default=ROOT / "fixtures" / "hidden_cases.json")
     parser.add_argument("--output", type=Path, default=ROOT / ".runtime" / "latest_run.json")
     parser.add_argument("--feedback-output", type=Path, default=ROOT / ".runtime" / "model_feedback.json")
     parser.add_argument("--base-url", default=os.environ.get("ALGORITHM54_URL", "http://127.0.0.1:8030"))

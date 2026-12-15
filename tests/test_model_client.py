@@ -24,6 +24,13 @@ class FakeModel(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        FakeModel.received.append({"path": self.path, "headers": dict(self.headers)})
+        if self.path.startswith("/moved"):
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{self.server.server_port}/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         body = json.dumps({"data": [{"id": "b-model"}, {"id": "a-model"}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -34,6 +41,25 @@ class FakeModel(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeModel.received.append({"headers": dict(self.headers), "body": body})
+        if self.path.startswith("/moved"):
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{self.server.server_port}/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if body["model"] == "broken-error":  # Promises an error body, then drops the connection.
+            self.send_response(500)
+            self.send_header("Content-Length", "5000")
+            self.end_headers()
+            self.wfile.write(b"x")
+            return
+        if body["model"] == "stalled-error":  # Promises an error body, then goes quiet.
+            self.send_response(500)
+            self.send_header("Content-Length", "5000")
+            self.end_headers()
+            self.wfile.flush()
+            time.sleep(8)
+            return
         if body["model"] == "missing":
             reply = json.dumps({"error": {"message": "model 'missing' not found"}}).encode()
             self.send_response(404)
@@ -59,6 +85,9 @@ class FakeModel(BaseHTTPRequestHandler):
             for piece in pieces:
                 self.wfile.write(f"data: {json.dumps({'choices': [piece]})}\n\n".encode())
             self.wfile.write(f"data: {json.dumps({'choices': [], 'usage': usage})}\n\ndata: [DONE]\n\n".encode())
+            return
+        if body["model"] == "cut-off":
+            self.wfile.write(b'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n')
             return
         if body["model"] == "slow":
             self.wfile.write(b'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n')
@@ -126,6 +155,33 @@ class ModelClientTests(unittest.TestCase):
         self.assertIn("data: [DONE]", log["response"]["raw"])
         self.assertEqual(log["outcome"], "done")
         self.assertEqual(self.runs.logs()["logs"][0]["completion_tokens"], 21)
+
+    def test_a_redirect_is_refused_and_the_key_is_not_sent_on(self):
+        self.env.write_text(f"LLM_BASE_URL={self.url.replace('/v1', '/moved')}\nLLM_API_KEY=secret-key\n")
+        with self.assertRaisesRegex(ValueError, "Redirects are not followed"):
+            self.runs.models("custom")
+        self.runs.start({"provider": "custom", "model": "m1", "prompt": "Improve this."})
+        run = self.wait()
+        self.assertEqual(run["status"], "failed")
+        self.assertIn("Redirects are not followed", run["error"])
+        self.assertNotIn("/elsewhere", [r.get("path") for r in FakeModel.received])
+
+    def test_an_error_reply_that_drops_or_stalls_still_ends_the_call(self):
+        self.runs.start({"provider": "custom", "model": "broken-error", "prompt": "Improve this."})
+        run = self.wait()
+        self.assertEqual(run["status"], "failed")
+        self.assertIn("HTTP 500", run["error"])
+        run = self.runs.begin({"provider": "custom", "model": "stalled-error", "prompt": "Improve this.", "timeout_seconds": 5})
+        deadline = time.monotonic() + 7.5
+        while run["status"] == "running" and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(run["status"], "failed")
+
+    def test_a_reply_cut_off_by_the_connection_fails_instead_of_counting_as_done(self):
+        self.runs.start({"provider": "custom", "model": "cut-off", "prompt": "Improve this."})
+        run = self.wait()
+        self.assertEqual((run["status"], run["content"]), ("failed", "partial"))
+        self.assertIn("before the reply was finished", run["error"])
 
     def test_thinking_budget_cuts_the_first_pass_and_asks_for_the_reply_with_thinking_off(self):
         self.runs.start({"provider": "custom", "model": "overthinker", "prompt": "Improve this.", "thinking": "on",
